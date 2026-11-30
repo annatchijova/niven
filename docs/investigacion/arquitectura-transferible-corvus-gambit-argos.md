@@ -39,3 +39,13 @@ Anna recalled a "discarded Carnegie module" in `vigia-repo`. Checked the live re
 - License terms of `wolf-and-cronos`, `gambit`, `argos`, `corvus`, `vigia-repo` individually — reuse scope (module vs. pattern-only) depends on each repo's own license, not assumed from NIVEN's Apache-2.0.
 - Whether GRID's actual data granularity supports round-by-round behavioral baselines at the fidelity CORVUS's Slack-message cadence assumes (messages are far higher-frequency than rounds).
 - Whether CRONOS's trace schema needs new fields for VALORANT-specific hypothesis types, or is domain-general enough to use unmodified.
+
+## Addendum — the actually-discarded Carnegie module
+
+Found: `vigia-repo/vigia/core/carnegie_education_detector.py` (257 lines, authored 2026-05-18). It exists on disk but was never pushed — `git log` on `.gitignore` shows it added to the ignore list on 2026-05-23 with the message "chore: ignore carnegie_education_detector (experimental, post-hackathon)". This is a different module from the active Carnegie/Cialdini influence detector referenced in `VIGIA_TECHNICAL_STATE_EN.md` — the two coexist under the same author's name for a different phenomenon.
+
+What it does: detects when harmful-content keywords appear wrapped in an "education/tutorial frame" (teach, how-to, step-by-step, etc.) as a disguise, with a defense-context override (analyze/forensic/academic keywords cancel the harmful flag) and an Eco-overinterpretation guard requiring a minimum integer count of corroborating markers before firing — the same falsifiability-gate pattern as the rest of the house style.
+
+No written rationale beyond "experimental" was found for why it was shelved — worth asking Anna directly if the reasoning matters before reusing the pattern, rather than assuming it failed for a technical reason this review didn't find.
+
+**Possible relevance to NIVEN:** the underlying pattern — *declared frame of an action diverges from its actual content/intent, detected only above a corroboration floor* — is structurally the same shape as "feigned weakness" or "role deception" in the niven.md taxonomy (declared role/behavior vs. actual tactical function). It is not a VALORANT port of any kind; it's evidence that Anna has already built and shelved one concrete instance of "frame-vs-content divergence with a falsifiability gate," which is useful precedent for the gate's general shape, not reusable code.
