@@ -1,3 +1,5 @@
+*English · [Español](arquitectura-transferible-corvus-gambit-argos_ES.md)*
+
 # Architectural patterns from prior repos — applicability to NIVEN
 
 Source repos reviewed at README/architecture level (not full code audit): `wolf-and-cronos` (CORVUS+CRONOS), `gambit`, `argos`, `corvus`, `vigia-repo`. None of these is a VALORANT or esports tool — the domain is unrelated (text/conversation manipulation detection, negotiation support, intent forensics). What transfers is the **decision architecture**, not the detectors themselves.

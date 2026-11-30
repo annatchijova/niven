@@ -1,3 +1,5 @@
+*Español · [English](mapeo-conceptos-investigaciones_EN.md)*
+
 # Mapeo de conceptos: annatchijova/investigaciones → NIVEN
 
 Extracción dirigida del repo `annatchijova/investigaciones` (local: `/home/labestiadevigia/investigaciones`), hecha para decidir qué formalismos ya desarrollados ahí son candidatos a operacionalizarse en NIVEN. No es una traducción de los documentos: es un mapeo concepto por concepto, con lo que falta verificar en cada caso antes de convertirlo en feature.
