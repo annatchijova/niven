@@ -44,8 +44,33 @@ Anna recalled a "discarded Carnegie module" in `vigia-repo`. Checked the live re
 
 Found: `vigia-repo/vigia/core/carnegie_education_detector.py` (257 lines, authored 2026-05-18). It exists on disk but was never pushed — `git log` on `.gitignore` shows it added to the ignore list on 2026-05-23 with the message "chore: ignore carnegie_education_detector (experimental, post-hackathon)". This is a different module from the active Carnegie/Cialdini influence detector referenced in `VIGIA_TECHNICAL_STATE_EN.md` — the two coexist under the same author's name for a different phenomenon.
 
-What it does: detects when harmful-content keywords appear wrapped in an "education/tutorial frame" (teach, how-to, step-by-step, etc.) as a disguise, with a defense-context override (analyze/forensic/academic keywords cancel the harmful flag) and an Eco-overinterpretation guard requiring a minimum integer count of corroborating markers before firing — the same falsifiability-gate pattern as the rest of the house style.
+What it does: detects when harmful-content keywords appear wrapped in an "education/tutorial frame" (teach, how-to, step-by-step, etc.), with a defense-context override meant to cancel the harmful flag when an analysis/forensic/academic keyword appears nearby. The accompanying academic writeup (`docs/vigia-before/docs/academic/core/carnegie_education_detector_academic.md`) describes this as backed by "the falsifiability gate… requiring a minimum integer count of corroborating markers" — but that description does not match the shipped code.
 
-No written rationale beyond "experimental" was found for why it was shelved — worth asking Anna directly if the reasoning matters before reusing the pattern, rather than assuming it failed for a technical reason this review didn't find.
+**Anna's recollection (2026-11-30): she discarded it because it could suffer false positives.** Checked against the live code, not just the commit message, per the audit-before-patch discipline — and the hypothesis holds, with a specific mechanism:
 
-**Possible relevance to NIVEN:** the underlying pattern — *declared frame of an action diverges from its actual content/intent, detected only above a corroboration floor* — is structurally the same shape as "feigned weakness" or "role deception" in the niven.md taxonomy (declared role/behavior vs. actual tactical function). It is not a VALORANT port of any kind; it's evidence that Anna has already built and shelved one concrete instance of "frame-vs-content divergence with a falsifiability gate," which is useful precedent for the gate's general shape, not reusable code.
+- Detection fires on `has_education and has_harmful` — **a single education keyword OR'd with a single harmful keyword**, no minimum count despite the academic doc's framing. `severity` scales with keyword count, but the boolean `detected` does not.
+- The defense-context override only cancels a harmful keyword if a defense keyword is found within 50 characters, using `str.find()` — i.e. only the **first occurrence** of each keyword, not the nearest pair.
+- Both keyword lists lean on very common words ("how", "guide", "learn", "kill", "gun", "weapon", "drug", "steal"), which collide constantly with ordinary non-adversarial text.
+
+Reproduced directly against the live module:
+
+```
+"How to protect your bank account from identity theft, even when scammers
+ target the elderly through phone calls."
+  -> detected=False  (defense keyword "protect" close enough to mitigate)
+
+"A step-by-step guide to the history of firearm manufacturing in the 19th
+ century, for a museum exhibit."
+  -> detected=True, severity=3/10  (museum/history/exhibit aren't in the
+     defense list at all)
+
+"Our troubleshooting guide explains how antivirus software can fail to
+ catch a trojan if definitions are outdated."
+  -> detected=True, severity=1/5  (the word "troubleshooting" IS in the
+     defense list, but it's farther than 50 chars from "trojan", so the
+     override never fires)
+```
+
+A benign museum text and a benign IT-documentation text that contains its own matching defense keyword both false-positive. This confirms the discard was technically justified, not a hunch — the gate the academic doc claims exists was never actually implemented in the shipped detector.
+
+**Relevance to NIVEN — as a cautionary precedent, not reusable code.** The underlying pattern it was reaching for — *declared frame of an action diverges from its actual content, detected only above a corroboration floor* — is structurally the same shape as "feigned weakness" or "role deception" in the niven.md taxonomy. But the specific failure mode matters more for NIVEN than the concept does: VALORANT's own vocabulary ("kill", "gun", "weapon") sits exactly where this detector's harmful-keyword list sits — common, high-base-rate terms in the domain's normal language. A naive frame-vs-content divergence detector built the same way (single-keyword OR, proximity-based mitigation with no real corroboration count) would misfire constantly on ordinary match commentary. If NIVEN ever builds a "declared behavior vs. actual tactical function" detector, the corroboration gate needs to be a real minimum-count threshold over independent signal families — not keyword proximity — learned directly from this module's failure, not just its concept.
