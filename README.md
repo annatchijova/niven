@@ -31,6 +31,8 @@ A language model, if one is used anywhere in the pipeline, narrates an already-c
 
 Pre-implementation. Current phase is domain and literature research (game theory, network theory, abductive inference, VALORANT mechanics and competitive practice) to determine which of these phenomena are actually observable in available match data before any architecture is fixed by assumption rather than evidence.
 
+Research notes: [`docs/investigacion/`](docs/investigacion/README.md).
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).
