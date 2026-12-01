@@ -260,7 +260,7 @@ All are **B** until measured.
 - **H2.** Serial independence of site choice is rejected more often after losing a round than after winning it. This would be a signature of adaptive behavior (3.9).
   *Refutation:* equal rejection rates in both cases.
 - **H3.** Pattern breaks are not uniformly distributed across rounds; they concentrate in high-value rounds.
-  *Refutation:* uniform distribution. If confirmed with sufficient power, the conditioning hypothesis has no empirical support in this data and must be documented as falsified.
+  *Refutation:* a uniform distribution of breaks across rounds. If that uniform distribution is observed with sufficient power, the conditioning hypothesis has no empirical support in this data and must be documented as falsified.
 - **H4.** The exposure index (component 9) varies more across maps than across teams. If so, exposure depends more on geometry than on style.
   *Refutation:* variance across teams greater than across maps.
 - **H5.** Teams with a new roster show a lower exposure index (they're identified sooner) than stable teams, from lower implicit coordination (3.14).

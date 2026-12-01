@@ -260,7 +260,7 @@ Todas son **B** hasta que se midan.
 - **H2.** La independencia serial de la elección de sitio se rechaza con más frecuencia después de perder una ronda que después de ganarla. Sería una firma de conducta adaptativa (3.9).
   *Refutación:* tasas de rechazo iguales en ambos casos.
 - **H3.** Las rupturas de patrón no se distribuyen uniformemente entre rondas; se concentran en rondas de alto valor.
-  *Refutación:* distribución uniforme. Si esto se confirma con potencia suficiente, la hipótesis de condicionamiento queda sin apoyo empírico en estos datos y debe documentarse como falsada.
+  *Refutación:* distribución uniforme de las rupturas entre rondas. Si se observa esa distribución uniforme con potencia suficiente, la hipótesis de condicionamiento queda sin apoyo empírico en estos datos y debe documentarse como falsada.
 - **H4.** El índice de exposición (componente 9) varía más entre mapas que entre equipos. Si es así, la exposición depende más de la geometría que del estilo.
   *Refutación:* varianza entre equipos mayor que entre mapas.
 - **H5.** Los equipos con roster nuevo muestran un índice de exposición más bajo (se identifican antes) que los equipos estables, por menor coordinación implícita (3.14).
