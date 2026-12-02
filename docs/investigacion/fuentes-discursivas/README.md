@@ -1,25 +1,25 @@
-*Español · [English](README_EN.md)*
+*English · [Español](README_ES.md)*
 
-# Fuentes discursivas: Valorant por dentro (volúmenes I y II)
+# Discursive sources: Valorant por dentro (volumes I and II)
 
-**Autoría:** pregunta, alcance y decisiones editoriales de Anna Tchijova; redacción de **ChatGPT (OpenAI)** — no de Claude. Mismo régimen de autoría que usa el repositorio `investigaciones` para contenido generado por IA bajo dirección editorial de Anna, aplicado acá a un modelo distinto.
+**Authorship:** research question, scope, and editorial decisions by Anna Tchijova; prose by **ChatGPT (OpenAI)** — not Claude. Same authorship regime the `investigaciones` repository uses for AI-generated content under Anna's editorial direction, applied here to a different model.
 
-Estos dos volúmenes cubren la **capa discursiva** de las seis que propuso niven.md: comentario, debates y testimonios reales de la comunidad de jugadores, no reglas ni estadísticas de partido. Complementan el mapa de fuentes de `mapa-de-fuentes.md`, que había señalado esta capa como pendiente de lectura manual — estos volúmenes ya son una lectura hecha, no solo un mapa de dónde buscar.
+These two volumes (titles kept in Spanish, their original language) cover the **discursive layer** of the six niven.md proposed: community commentary, debates, and real testimonials from players, not rules or match statistics. They complement `mapa-de-fuentes.md`, which flagged this layer as pending manual reading — these volumes are already a finished reading, not just a map of where to look.
 
-## Volumen I — [`Valorant-por-dentro.pdf`](Valorant-por-dentro.pdf)
+## Volume I — [`Valorant-por-dentro.pdf`](Valorant-por-dentro.pdf)
 
-*Una investigación sobre quienes juegan, los agentes que eligen y las discusiones que se llevan de una partida.*
+*An investigation into who plays, which agents they choose, and the discussions a match leaves behind.*
 
-Corte de investigación: 30 de noviembre de 2026. Prioriza testimonios públicos en español, ruso, portugués, inglés, francés y japonés, de 2020 a 2026. 25 páginas, con marcadores de PDF por capítulo. Temas: cómo leer una primera ronda, voces del Cono Sur y comunidades rusófonas, por qué se elige a cada personaje, qué revelan las *skins* y el dinero, cómo Riot reparte el poder de diseño entre agentes, los 30 agentes agrupados por rol desde la perspectiva de la comunidad (no solo de las notas de parche), estrategias reconocibles para un espectador, acentos e identidad, y un glosario para escuchar una partida.
+Research cutoff: November 30, 2026. Prioritizes public testimonials in Spanish, Russian, Portuguese, English, French, and Japanese, from 2020 to 2026. 25 pages, with PDF bookmarks per chapter. Topics: how to read a first round, voices from the Southern Cone and Russian-speaking communities, why each character gets picked, what skins and money reveal, how Riot distributes design power across agents, the 30 agents grouped by role from the community's perspective (not just patch notes), strategies a spectator would recognize, accents and identity, and a glossary for listening to a match.
 
-## Volumen II — [`Valorant-por-dentro-II.pdf`](Valorant-por-dentro-II.pdf) + [`Valorant-II-fuentes.csv`](Valorant-II-fuentes.csv)
+## Volume II — [`Valorant-por-dentro-II.pdf`](Valorant-por-dentro-II.pdf) + [`Valorant-II-fuentes.csv`](Valorant-II-fuentes.csv)
 
-*Lo que se discute cuando cinco personas comparten una ronda.*
+*What gets argued over when five people share a round.*
 
-22 capítulos en cuatro bloques (compañeros/voz/servidores; rondas/agentes/mapas; costumbres y competencia; hinchadas y biografías), 62 fuentes enlazadas (listadas también en el CSV adjunto), con testimonios, comentarios, entrevistas y retransmisiones desde el lanzamiento público del juego hasta noviembre de 2026. Edición del 30 de noviembre de 2026.
+22 chapters across four blocks (teammates/voice/servers; rounds/agents/maps; customs and competition; fandom and biographies), 62 linked sources (also listed in the attached CSV), with testimonials, comments, interviews, and broadcasts from the game's public launch through November 2026. Edition dated November 30, 2026.
 
-## Por qué importan para NIVEN
+## Why they matter for NIVEN
 
-Son la fuente primaria más directa que existe hasta ahora sobre tres cosas que los documentos técnicos de este directorio (`teoria-de-la-mente.md`, `agentes-roles-y-percepcion.md`) solo pueden inferir desde afuera: qué dicen los jugadores profesionales y de comunidad sobre el engaño y la explotación de patrones en el juego real (capítulos 18 "Yoru y el rival que aprendió demasiado bien" y 19 "La torreta de Killjoy y la reputación de cinco personas" del Vol. II son directamente relevantes a la tesis de contrainteligencia del proyecto), cómo se percibe la identidad de rol más allá de la etiqueta oficial, y qué vocabulario usa espontáneamente la comunidad para describir patrones tácticos — insumo directo para que el lenguaje de salida de NIVEN no suene a traducción literal de un paper.
+They're the most direct primary source available so far on three things the technical documents in this directory (`teoria-de-la-mente_EN.md`, `agentes-roles-y-percepcion_EN.md`) can only infer from the outside: what professional and community players actually say about deception and pattern exploitation in real play (Vol. II chapters 18 "Yoru y el rival que aprendió demasiado bien" / "Yoru and the opponent who learned too well" and 19 "La torreta de Killjoy y la reputación de cinco personas" / "Killjoy's turret and five people's reputation" are directly relevant to the project's counterintelligence thesis), how role identity is perceived beyond the official label, and what vocabulary the community spontaneously uses to describe tactical patterns — direct input so NIVEN's output language doesn't read like a literal translation of a paper.
 
-No se transcribió el contenido a markdown: son piezas narrativas extensas, mejor conservadas en su formato original. Léanse directamente los PDF.
+The content wasn't transcribed to markdown: these are long narrative pieces, better kept in their original format. Read the PDFs directly.
