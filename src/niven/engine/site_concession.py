@@ -26,12 +26,18 @@ What this test can and can't distinguish, honestly:
   mostly on low-buy rounds is consistent with H2; conceded early just as
   often on full-buy rounds is evidence against a *pure* resource-saving
   story.
-- H1 (weakness) and H3 (conditioning) are explicitly ABSTAIN here. H1
-  would need a skill baseline this dataset doesn't have (what a
-  competent defense looks like, independent of this team). H3 would need
-  round-value classification (is this round a map/series point) that
-  isn't implemented yet. Abstaining on both is the honest output, not a
-  gap to be hidden -- see `docs/investigacion/teoria-de-la-mente.md`'s
+- H3 (conditioning) gets partial evidence too, from `round_value`: if a
+  zone's early concessions cluster in high-value rounds (map/series point,
+  including overtime) more than the team's own baseline rate of
+  high-value rounds, that's evidence *consistent with* deliberate
+  conditioning -- never proof of intent, since the same pattern is also
+  what a team that simply plays worse under pressure would produce. The
+  verdict says "evidence_consistent_with", not "confirmed", for exactly
+  that reason.
+- H1 (weakness) is still explicitly ABSTAIN: it would need a skill
+  baseline this dataset doesn't have (what a competent defense looks
+  like, independent of this team). Abstaining is the honest output, not
+  a gap to be hidden -- see `docs/investigacion/teoria-de-la-mente.md`'s
   ABSTAIN discipline.
 
 "Early" is defined as faster than the median plant time across every
@@ -49,6 +55,7 @@ from fractions import Fraction
 import duckdb
 
 from niven.engine.exact_stats import fisher_exact_two_sided
+from niven.engine.round_value import high_value_round_numbers
 from niven.engine.zones import lotus_zone
 
 EARLY_THRESHOLD_SECONDS = 54  # ceil(median of 595 real Lotus plant times = 53.606s)
@@ -81,12 +88,14 @@ class ZoneRow:
     zone: str
     early: bool
     buy_type: str
+    is_high_value: bool
 
 
 def _fetch_defense_rounds(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> list[ZoneRow]:
     rows = con.execute(
         """
-        SELECT r.plant_y, r.live_start_at, r.plant_occurred_at, r.focus_loadout_value
+        SELECT r.game_id, r.round_number, r.plant_y, r.live_start_at,
+               r.plant_occurred_at, r.focus_loadout_value
         FROM rounds r JOIN games g ON r.game_id = g.game_id
         WHERE g.map_name = 'lotus'
           AND r.focus_side = 'defender'
@@ -95,17 +104,72 @@ def _fetch_defense_rounds(con: duckdb.DuckDBPyConnection, focus_team_name: str) 
         """,
         [focus_team_name],
     ).fetchall()
+
+    high_value_by_game: dict[str, set[int]] = {}
     out = []
-    for plant_y, live_start_at, plant_occurred_at, loadout_value in rows:
+    for game_id, round_number, plant_y, live_start_at, plant_occurred_at, loadout_value in rows:
+        if game_id not in high_value_by_game:
+            high_value_by_game[game_id] = high_value_round_numbers(con, game_id)
         time_to_plant = (_parse(plant_occurred_at) - _parse(live_start_at)).total_seconds()
         out.append(
             ZoneRow(
                 zone=lotus_zone(plant_y),
                 early=time_to_plant < EARLY_THRESHOLD_SECONDS,
                 buy_type=_buy_type(loadout_value),
+                is_high_value=round_number in high_value_by_game[game_id],
             )
         )
     return out
+
+
+def _test_conditioning(
+    rows: list[ZoneRow], early_rows: list[ZoneRow], zone: str
+) -> tuple[str, str]:
+    """H3: are this zone's early concessions concentrated in high-value rounds?
+
+    Compares the high-value rate among `early_rows` (already filtered to
+    this zone) against the high-value rate among every other round in the
+    sample, via the same exact Fisher test used for H4. A concentration
+    here is *consistent with* deliberate conditioning -- it is also exactly
+    what a team that plays worse under pressure for unrelated reasons would
+    produce, so the verdict says "evidence_consistent_with", never
+    "confirmed".
+    """
+    if len(early_rows) < MIN_ZONE_SAMPLE:
+        return (
+            "ABSTAIN",
+            f"only {len(early_rows)} early concessions in {zone}, below the "
+            f"{MIN_ZONE_SAMPLE}-round floor for testing high-value concentration",
+        )
+
+    a = sum(1 for r in early_rows if r.is_high_value)
+    b = len(early_rows) - a
+    # Filtered by condition (zone + early), not by `r not in early_rows`: this
+    # gives the same answer today, since early_rows is always exactly the
+    # subset of `rows` matching that condition, but it stays correct without
+    # relying on that invariant holding at every call site.
+    rest = [r for r in rows if not (r.zone == zone and r.early)]
+    c = sum(1 for r in rest if r.is_high_value)
+    d = len(rest) - c
+
+    p_value = fisher_exact_two_sided(a, b, c, d)
+    rate_in = Fraction(a, len(early_rows))
+    rate_out = Fraction(c, len(rest)) if rest else Fraction(0)
+
+    if rate_in > rate_out and p_value <= SIGNIFICANT_P:
+        return (
+            "evidence_consistent_with",
+            f"{a}/{len(early_rows)} early concessions in {zone} are high-value rounds "
+            f"(map/series point or overtime), versus {c}/{len(rest)} in the rest of the "
+            f"sample, p={p_value} <= {SIGNIFICANT_P} two-sided exact -- consistent with "
+            "deliberate conditioning, but equally consistent with the defense simply "
+            "playing worse under pressure; this test cannot tell those apart",
+        )
+    return (
+        "ABSTAIN",
+        f"high-value concentration among {zone}'s early concessions ({a}/{len(early_rows)}) "
+        f"isn't distinguishable from the baseline rate ({c}/{len(rest)}) at p={p_value}",
+    )
 
 
 def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
@@ -170,6 +234,8 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
                     f"({buy_counts}); consistent with resource-saving but not distinguished "
                     "from weakness or conditioning without more observations"
                 )
+
+            h3_verdict, h3_reason = _test_conditioning(rows, early_rows, zone)
         else:
             h4_verdict = "ABSTAIN"
             h4_reason = (
@@ -179,6 +245,8 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
             )
             h2_verdict = "ABSTAIN"
             h2_reason = "H4 (noise) wasn't ruled out, so testing H2 against it is premature"
+            h3_verdict = "ABSTAIN"
+            h3_reason = "H4 (noise) wasn't ruled out, so testing H3 against it is premature"
 
         zone_findings[zone] = {
             "n_rounds": len(in_zone),
@@ -191,8 +259,8 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
             "h2_reason": h2_reason,
             "h1_weakness": "ABSTAIN",
             "h1_reason": "no skill baseline independent of this team is available in this dataset",
-            "h3_conditioning": "ABSTAIN",
-            "h3_reason": "round-value classification (map/series point) is not implemented yet",
+            "h3_conditioning": h3_verdict,
+            "h3_reason": h3_reason,
         }
 
     return {
