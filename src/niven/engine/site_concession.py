@@ -26,6 +26,13 @@ What this test can and can't distinguish, honestly:
   mostly on low-buy rounds is consistent with H2; conceded early just as
   often on full-buy rounds is evidence against a *pure* resource-saving
   story.
+- A zone can also come back significant in the *opposite* direction: held
+  longer than the map average, not conceded faster. That's a real finding
+  (confirmed against real Cloud9 data: zone "mid" at p=0.0018), just not
+  the one H1-H4 here were built to test -- it's surfaced as
+  `defended_longer_than_baseline` instead of being silently folded into an
+  uninformative ABSTAIN, which is what a one-directional test would have
+  done to it.
 - H3 (conditioning) gets partial evidence too, from `round_value`: if a
   zone's early concessions cluster in high-value rounds (map/series point,
   including overtime) more than the team's own baseline rate of
@@ -204,7 +211,9 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
         p_value = fisher_exact_two_sided(a, b, c, d)
         rate_in = Fraction(a, len(in_zone))
         rate_out = Fraction(c, len(out_zone)) if out_zone else Fraction(0)
-        disproportionate_early = rate_in > rate_out and p_value <= SIGNIFICANT_P
+        significant = p_value <= SIGNIFICANT_P
+        disproportionate_early = significant and rate_in > rate_out
+        defended_longer = significant and rate_in < rate_out
 
         early_rows = [r for r in in_zone if r.early]
         buy_counts = {
@@ -236,6 +245,30 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
                 )
 
             h3_verdict, h3_reason = _test_conditioning(rows, early_rows, zone)
+            defended_longer_note = None
+        elif defended_longer:
+            # A real, significant pattern -- just not the one H1-H4 here were built to
+            # test. The question this test set out to answer ("is a zone conceded
+            # early") doesn't apply when the zone is held *longer* than the map
+            # average; that's a different, mirror-image question (why is this zone
+            # defended harder?) that this module doesn't have a hypothesis set for.
+            # Surfacing it rather than folding it into an uninformative ABSTAIN.
+            h4_verdict = "ABSTAIN"
+            h4_reason = (
+                f"{zone} is held significantly *longer* than the rest of the map "
+                f"({a}/{len(in_zone)} early vs {c}/{len(out_zone)}, p={p_value} "
+                f"<= {SIGNIFICANT_P}) -- that's a real pattern, but it's the opposite "
+                "of concession, so H1-H4 here (built for early concession) don't apply"
+            )
+            h2_verdict = "ABSTAIN"
+            h2_reason = "not applicable: this zone isn't conceded early, it's defended longer"
+            h3_verdict = "ABSTAIN"
+            h3_reason = "not applicable: this zone isn't conceded early, it's defended longer"
+            defended_longer_note = (
+                f"{zone} resists significantly longer than the map average "
+                f"({a}/{len(in_zone)} early vs {c}/{len(out_zone)} elsewhere, "
+                f"p={p_value}) -- worth a coaching note on its own, outside this test's scope"
+            )
         else:
             h4_verdict = "ABSTAIN"
             h4_reason = (
@@ -247,6 +280,7 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
             h2_reason = "H4 (noise) wasn't ruled out, so testing H2 against it is premature"
             h3_verdict = "ABSTAIN"
             h3_reason = "H4 (noise) wasn't ruled out, so testing H3 against it is premature"
+            defended_longer_note = None
 
         zone_findings[zone] = {
             "n_rounds": len(in_zone),
@@ -261,6 +295,7 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
             "h1_reason": "no skill baseline independent of this team is available in this dataset",
             "h3_conditioning": h3_verdict,
             "h3_reason": h3_reason,
+            "defended_longer_than_baseline": defended_longer_note,
         }
 
     return {
