@@ -1,0 +1,26 @@
+# Sky's The Limit 2026 hackathon data: licensed, must not be committed.
+# The GRID starter repo lives outside this project (../hackathon-data/), but
+# these patterns stay here as a backstop in case a path ever points inward.
+stl-hackathon-2026-grid-starter/
+hackathon-data/
+*.zst
+*.jsonl
+
+# Derived from the licensed data: also must not be committed.
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.sqlite
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# JetBrains
+.idea/workspace.xml
+.idea/shelf/

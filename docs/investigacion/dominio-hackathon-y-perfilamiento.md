@@ -310,11 +310,21 @@ Lista completa sin orden de prioridad. Cada ítem incluye el criterio del jurado
 
 Estas preguntas no se pueden contestar sin mirar los datos o las reglas, y cambian el diseño.
 
-1. ¿Cuántas rondas por equipo, mapa, lado y estado económico hay en la práctica? Esto decide si las pruebas exactas tienen potencia o si casi todo será ABSTAIN.
+1. ~~¿Cuántas rondas por equipo, mapa, lado y estado económico hay en la práctica?~~ **Resuelto empíricamente, ver §9.1.**
 2. ¿Qué cobertura tiene Cloud9 GC dentro de los datos? Si es buena, el modo Game Changers puede ser el caso principal de la demo.
-3. ¿Se pueden reconstruir las compras con precisión a partir de las diferencias de inventario y dinero?
+3. ~~¿Se pueden reconstruir las compras con precisión a partir de las diferencias de inventario y dinero?~~ **Resuelto empíricamente, ver §9.1 — la pregunta estaba mal planteada.**
 4. ¿Las reglas oficiales permiten mostrar en la demo pública resultados derivados de los datos GRID, como tablas de veredictos por equipo?
 5. ¿Hace falta que el *replay* procese las reversiones (`!`) desde el primer día, o se pueden filtrar las series que las tengan?
+
+### 9.1 Verificación empírica contra los datos reales (2026-12-08)
+
+El *starter* de GRID (`stl-hackathon-2026-grid-starter`) se clonó fuera del repo de NIVEN, en `../hackathon-data/`, siguiendo la regla de licencia del propio README del *starter* (no puede vivir dentro del repo del proyecto, ni siquiera privado). Confianza **A** para lo que sigue: medido contra los archivos reales, no contra el README.
+
+**Pregunta 1 — volumen de rondas por equipo/mapa/lado.** `meta/teams.csv` tiene a Cloud9 (`team_id=79`, VCT Américas) con 19 series y a Cloud9 GC (`team_id=3429`) con 9 series, 2026-07-13 a 2026-09-02. Cruzando `meta/games.csv` por esos dos IDs: **28 series, 66 mapas jugados**, parejo entre lados (33 como atacante, 33 como defensor). Por mapa: Lotus 20, Haven 12, Pearl 8, Ascent 4, Icebox 4, y el resto (Fracture, Abyss, Split, Corrode, Summit, Bind, Sunset) entre 1 y 3. **Conclusión:** solo Lotus tiene volumen para pruebas exactas con alguna potencia una vez que se corta por lado y estado económico; el resto de los mapas cae en ABSTAIN casi por diseño con esta muestra. El nivel 1 tiene que fijar esto como restricción, no como sorpresa de la demo.
+
+**Pregunta 3 — reconstrucción de compras.** Estaba mal planteada: no hace falta reconstruir nada por diferencia de inventario. Se confirmó leyendo el estado completo (`includesFullState`) de rondas reales (serie `2748746`) que cada jugador trae directamente `money`, `loadoutValue` y `netWorth` en su estado por ronda — GRID ya calcula el valor de lo comprado, no solo el dinero disponible. Se confirmó además, por conteo exhaustivo de tipos de evento en esa serie, que **no existe** `player-purchased-item` para VALORANT (sí para LoL). La variable de economía del documento 01 (§4) está disponible directa, sin inferencia, y es más barata de implementar de lo que este documento asumía en §1.5 y en la tabla de la sección 3.6.
+
+**Qué queda igual:** el `.gitignore` y la prueba de CI que impidan que un `.jsonl.zst` entre al árbol del repo (§1.5) siguen siendo necesarios tal como estaban planteados; esto solo cambia la dificultad de un componente, no la regla de licencia.
 
 ---
 
@@ -325,7 +335,7 @@ Estas preguntas no se pueden contestar sin mirar los datos o las reglas, y cambi
 3. **Número de agentes.** No se verificó el nombre del agente 30 que menciona una fuente de octubre de 2026.
 4. **Grupo de mapas del Acto 6** confirmado por una sola fuente.
 5. **Política de Riot.** La lectura de §6 es una interpretación, no una opinión legal.
-6. **Sin acceso a los datos.** Nada de este documento se midió contra los archivos GRID. Las descripciones del esquema vienen del README del *starter*.
+6. **Acceso parcial a los datos, desde el 2026-12-08.** §9.1 se midió contra los archivos GRID reales de Cloud9 y Cloud9 GC (28 series). El resto del documento, salvo lo citado en §9.1, sigue sin medirse contra los archivos; las descripciones de esquema para otros equipos o para LoL todavía vienen del README del *starter*.
 7. **Sin acceso al contenido de `docs/investigacion/` del repo NIVEN** durante esta sesión. Puede haber superposición.
 8. **Proyectos de la primera edición:** se leyeron las páginas de Devpost de Spector y C9 StratOS. Del resto solo se vio la descripción en resultados de búsqueda.
 

@@ -310,11 +310,21 @@ Full list, no priority order. Each item includes the jury criterion it favors an
 
 These can't be answered without looking at the data or the rules, and they change the design.
 
-1. How many rounds per team, map, side, and economic state are there in practice? This decides whether the exact tests have power or whether almost everything will be ABSTAIN.
+1. ~~How many rounds per team, map, side, and economic state are there in practice?~~ **Resolved empirically, see §9.1.**
 2. What coverage does Cloud9 GC have in the data? If good, the Game Changers mode could be the demo's main case.
-3. Can purchases be reconstructed accurately from inventory and money deltas?
+3. ~~Can purchases be reconstructed accurately from inventory and money deltas?~~ **Resolved empirically, see §9.1 — the question was framed wrong.**
 4. Do the official rules allow showing derived results from GRID data in the public demo, such as per-team verdict tables?
 5. Does the replay need to process reversals (`!`) from day one, or can series that have them be filtered out?
+
+### 9.1 Empirical check against the real data (2026-12-08)
+
+The GRID starter (`stl-hackathon-2026-grid-starter`) was cloned outside the NIVEN repo, in `../hackathon-data/`, per the starter's own README license rule (it can't live inside the project repo, not even privately). Confidence **A** for what follows: measured against the actual files, not the README.
+
+**Question 1 — round volume per team/map/side.** `meta/teams.csv` lists Cloud9 (`team_id=79`, VCT Americas) with 19 series and Cloud9 GC (`team_id=3429`) with 9 series, 2026-07-13 to 2026-09-02. Joining `meta/games.csv` on those two IDs: **28 series, 66 maps played**, evenly split by side (33 as attacker, 33 as defender). By map: Lotus 20, Haven 12, Pearl 8, Ascent 4, Icebox 4, and the rest (Fracture, Abyss, Split, Corrode, Summit, Bind, Sunset) between 1 and 3. **Conclusion:** only Lotus has enough volume for exact tests to have any power once cut by side and economic state; the other maps fall into ABSTAIN almost by design with this sample. Level 1 has to set this as a constraint, not a demo surprise.
+
+**Question 3 — purchase reconstruction.** It was framed wrong: no inventory-diffing is needed at all. Confirmed by reading the full state (`includesFullState`) of real rounds (series `2748746`) that each player already carries `money`, `loadoutValue`, and `netWorth` directly in their per-round state — GRID already computes the value of what was bought, not just available cash. Also confirmed, by an exhaustive event-type count on that series, that `player-purchased-item` **does not exist** for VALORANT (it does for LoL). Document 01's economy variable (§4) is directly available, no inference needed, and cheaper to implement than this document assumed in §1.5 and in the §3.6 table.
+
+**What stays the same:** the `.gitignore` and the CI check keeping any `.jsonl.zst` out of the repo tree (§1.5) are still needed exactly as planned; this only changes one component's difficulty, not the license rule.
 
 ---
 
@@ -325,7 +335,7 @@ These can't be answered without looking at the data or the rules, and they chang
 3. **Agent count.** Agent #30, mentioned by an October 2026 source, wasn't verified by name.
 4. **Act 6 map pool** confirmed by a single source.
 5. **Riot's policy.** The reading in §6 is an interpretation, not legal opinion.
-6. **No data access.** Nothing in this document was measured against the GRID files. Schema descriptions come from the starter's README.
+6. **Partial data access, since 2026-12-08.** §9.1 was measured against the real GRID files for Cloud9 and Cloud9 GC (28 series). The rest of the document, except what §9.1 cites, is still unmeasured against the files; schema descriptions for other teams or for LoL still come from the starter's README.
 7. **No access to the NIVEN repo's `docs/investigacion/` contents** during this session. There may be overlap.
 8. **First-edition projects:** Spector's and C9 StratOS's Devpost pages were read. The rest were only seen in search-result descriptions.
 
