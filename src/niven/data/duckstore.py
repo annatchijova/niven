@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS rounds (
     plant_x                 DOUBLE,
     plant_y                 DOUBLE,
     plant_occurred_at       VARCHAR,
+    live_start_at           VARCHAR,
     round_end_occurred_at   VARCHAR,
     PRIMARY KEY (game_id, round_number)
 );
@@ -86,7 +87,7 @@ def write_rounds(con: duckdb.DuckDBPyConnection, rounds: list[RoundRecord]) -> N
         return
     con.executemany(
         "INSERT OR REPLACE INTO rounds VALUES"
-        " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             (
                 r.series_id,
@@ -111,6 +112,7 @@ def write_rounds(con: duckdb.DuckDBPyConnection, rounds: list[RoundRecord]) -> N
                 r.plant_x,
                 r.plant_y,
                 r.plant_occurred_at,
+                r.live_start_at,
                 r.round_end_occurred_at,
             )
             for r in rounds

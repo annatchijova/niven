@@ -75,6 +75,13 @@ class RoundRecord:
     plant_y: float | None
     plant_occurred_at: str | None
 
+    live_start_at: str
+    """When freezetime (the buy phase) ended -- the start of live, playable round time.
+
+    Not the same as `round-started-freezetime`'s own timestamp, which only
+    marks the start of the buy phase, not of actual play.
+    """
+
     round_end_occurred_at: str
 
 
@@ -232,6 +239,7 @@ def extract_games_and_rounds(
                     plant_x=plant_x,
                     plant_y=plant_y,
                     plant_occurred_at=plant_time,
+                    live_start_at=acc.freezetime_end_at,
                     round_end_occurred_at=event["_occurredAt"],
                 )
             )
