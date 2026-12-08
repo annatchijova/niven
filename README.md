@@ -1,6 +1,6 @@
 # NIVEN
 
-> Status: concept phase. This README describes intent, not shipped behavior — there is no engine, no data pipeline, and no UI yet. It will be rewritten as the system takes shape.
+> Status: level 1 in progress, scoped to VALORANT, map Lotus, teams Cloud9 / Cloud9 GC / Leviatan. A canonical data pipeline, one hypothesis engine (site concession, with explicit ABSTAIN), and a narrator exist and are tested (`src/niven/`, `tests/`) — see [Project status](#project-status) for exactly what that does and does not cover. There is still no demo, no UI, and only one of the questions this README describes is implemented.
 
 ## The problem
 
@@ -29,9 +29,18 @@ A language model, if one is used anywhere in the pipeline, narrates an already-c
 
 ## Project status
 
-Pre-implementation. Current phase is domain and literature research (game theory, network theory, abductive inference, VALORANT mechanics and competitive practice) to determine which of these phenomena are actually observable in available match data before any architecture is fixed by assumption rather than evidence.
+Research first, then level 1, built on what the research found rather than on assumption — see [`docs/investigacion/`](docs/investigacion/README.md) for the domain and literature work (game theory, network theory, abductive inference, VALORANT mechanics and competitive practice) that scoped it.
 
-Research notes: [`docs/investigacion/`](docs/investigacion/README.md).
+**What exists and is tested, as of this session:**
+
+- A canonical round extractor (`src/niven/data/`) that reads GRID's VALORANT event feeds directly and turns them into per-round records (side, economy, outcome, spike-plant position). Verified against the official box score for every series involving Cloud9, Cloud9 GC, and Leviatan — not spot-checked.
+- One hypothesis engine (`src/niven/engine/`) for the README's own example: does a defending team give up one Lotus zone early, repeatedly, and which rival explanation (weakness, resource-saving, conditioning, noise) survives the evidence. Every verdict is sealed (SHA-256 over a type-tagged canonical encoding, no float anywhere in the decision path) and re-verified deterministic across separate processes.
+- A narrator (`src/niven/narrator/`) that takes an already-sealed verdict and produces prose in it without being able to change a figure — a deterministic, no-API backend for tests and demos, and a real Claude-backed one, structurally ready but not yet exercised live.
+- 18 automated tests (`tests/`).
+
+**Run so far, honestly reported:** both directions this README promises actually ran against real Lotus data. Intelligence, on Leviatan (18 maps, chosen for volume over any team Cloud9 has actually played): every zone comes back ABSTAIN on the concession question at this sample size. Counterintelligence, on Cloud9 (20 maps): same ABSTAIN on concession, but a real, independent finding fell out of checking the test's own assumptions before narrating a null result — Cloud9 holds Lotus's "mid" zone significantly longer than the map average (p=0.0018), the opposite of concession, which the engine now reports as its own finding instead of silently discarding it as noise. Cloud9 GC (55 rounds, the newest slice of the dataset) is too small a sample for any of this yet — ABSTAIN across the board, honestly.
+
+**Not yet built:** every other map, League of Legends, the exposure-index / counterintelligence questions beyond this one hypothesis, any demo or UI, and a live run of the Claude-backed narrator.
 
 ## License
 
