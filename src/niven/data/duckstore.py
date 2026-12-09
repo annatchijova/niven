@@ -11,6 +11,7 @@ from pathlib import Path
 
 import duckdb
 
+from niven.data.ability_casts import AbilityCastRecord
 from niven.data.rounds import GameInfo, RoundRecord
 
 _SCHEMA = """
@@ -55,6 +56,19 @@ CREATE TABLE IF NOT EXISTS rounds (
     live_start_at           VARCHAR,
     round_end_occurred_at   VARCHAR,
     PRIMARY KEY (game_id, round_number)
+);
+
+CREATE TABLE IF NOT EXISTS ability_casts (
+    series_id    VARCHAR,
+    game_id      VARCHAR,
+    round_number INTEGER,
+    team_id      VARCHAR,
+    team_name    VARCHAR,
+    side         VARCHAR,
+    player_id    VARCHAR,
+    ability      VARCHAR,
+    zone         VARCHAR,
+    occurred_at  VARCHAR
 );
 """
 
@@ -124,5 +138,28 @@ def write_rounds(con: duckdb.DuckDBPyConnection, rounds: list[RoundRecord]) -> N
                 r.round_end_occurred_at,
             )
             for r in rounds
+        ],
+    )
+
+
+def write_ability_casts(con: duckdb.DuckDBPyConnection, casts: list[AbilityCastRecord]) -> None:
+    if not casts:
+        return
+    con.executemany(
+        "INSERT INTO ability_casts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            (
+                c.series_id,
+                c.game_id,
+                c.round_number,
+                c.team_id,
+                c.team_name,
+                c.side,
+                c.player_id,
+                c.ability,
+                c.zone,
+                c.occurred_at,
+            )
+            for c in casts
         ],
     )
