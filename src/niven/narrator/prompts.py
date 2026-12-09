@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 
+from niven.narrator.display import p_value_annotations
+
 _INSTRUCTIONS = {
     "es": (
         "Sos el narrador de NIVEN, una plataforma de inteligencia competitiva para "
@@ -21,6 +23,9 @@ _INSTRUCTIONS = {
         "Reglas estrictas:\n"
         "- No inventes, redondees ni cambies ningun numero, fraccion, zona o "
         "etiqueta de hipotesis (ABSTAIN, evidence_against, etc.). Citalos tal cual.\n"
+        "- Para cualquier p-valor, usa la lectura decimal ya calculada en el bloque "
+        "'Lecturas decimales' mas abajo -- no dividas la fraccion vos mismo, para que "
+        "dos narradores distintos nunca reporten decimales distintos del mismo dato.\n"
         "- Si una hipotesis dice ABSTAIN, decilo como ABSTAIN explicito con su razon "
         "-- nunca lo conviertas en una conclusion.\n"
         "- No agregues hipotesis ni expliques algo que el veredicto no sostiene.\n"
@@ -35,6 +40,9 @@ _INSTRUCTIONS = {
         "Strict rules:\n"
         "- Do not invent, round, or change any number, fraction, zone, or hypothesis "
         "label (ABSTAIN, evidence_against, etc.). Quote them as given.\n"
+        "- For any p-value, use the decimal reading already computed in the 'Decimal "
+        "readings' block below -- do not divide the fraction yourself, so two "
+        "different narrators never report different decimals for the same figure.\n"
         "- If a hypothesis says ABSTAIN, state it as an explicit ABSTAIN with its "
         "reason -- never turn it into a conclusion.\n"
         "- Do not add hypotheses or explain anything the verdict doesn't support.\n"
@@ -43,12 +51,31 @@ _INSTRUCTIONS = {
     ),
 }
 
+_DECIMAL_HEADER = {
+    "es": (
+        "\n\nLecturas decimales (cosmeticas, NO forman parte del JSON sellado -- "
+        "redondeadas a 4 cifras, solo para legibilidad al narrar; el dato auditable "
+        "sigue siendo la fraccion exacta de arriba):\n"
+    ),
+    "en": (
+        "\n\nDecimal readings (cosmetic, NOT part of the sealed JSON -- rounded to 4 "
+        "digits, for narration readability only; the auditable figure is still the "
+        "exact fraction above):\n"
+    ),
+}
+
 
 def build_prompt(verdict: dict, seal: dict, language: str = "es") -> str:
     if language not in _INSTRUCTIONS:
         raise ValueError(f"unsupported language: {language!r}")
     verdict_json = json.dumps(verdict, indent=2, ensure_ascii=False, sort_keys=True)
+
+    decimals = p_value_annotations(verdict)
+    decimal_lines = "".join(f"- zone {zone}: p ≈ {value}\n" for zone, value in sorted(decimals.items()))
+    decimal_block = f"{_DECIMAL_HEADER[language]}{decimal_lines}" if decimals else ""
+
     return (
-        f"{_INSTRUCTIONS[language]}{verdict_json}\n\n"
+        f"{_INSTRUCTIONS[language]}{verdict_json}"
+        f"{decimal_block}\n"
         f"Seal (for reference only, do not narrate the hash itself): {seal['sha256']}"
     )

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from niven.narrator.display import p_value_annotations
 from niven.narrator.prompts import build_prompt
 
 
@@ -28,28 +29,35 @@ class NullNarrator:
 
     _ZONE_TEMPLATES = {
         "es": (
-            "Zona {zone}: {n_rounds} rondas de defensa con plant, {n_early} tempranas. "
-            "H4 (ruido): {h4}. H2 (ahorro de recursos): {h2}. "
+            "Zona {zone}: {n_rounds} rondas de defensa con plant, {n_early} tempranas"
+            "{p_approx}. H4 (ruido): {h4}. H2 (ahorro de recursos): {h2}. "
             "H1 (debilidad): ABSTAIN -- {h1_reason}. "
             "H3 (condicionamiento): ABSTAIN -- {h3_reason}."
         ),
         "en": (
-            "Zone {zone}: {n_rounds} defensive rounds with a plant, {n_early} early. "
-            "H4 (noise): {h4}. H2 (resource saving): {h2}. "
+            "Zone {zone}: {n_rounds} defensive rounds with a plant, {n_early} early"
+            "{p_approx}. H4 (noise): {h4}. H2 (resource saving): {h2}. "
             "H1 (weakness): ABSTAIN -- {h1_reason}. "
             "H3 (conditioning): ABSTAIN -- {h3_reason}."
         ),
     }
 
+    _P_APPROX = {"es": " (p ≈ {value}, lectura cosmetica)", "en": " (p ≈ {value}, cosmetic reading)"}
+
     def narrate(self, verdict: dict, seal: dict, language: str = "es") -> str:
         template = self._ZONE_TEMPLATES[language]
+        decimals = p_value_annotations(verdict)
         lines = []
         for zone, finding in sorted(verdict["zones"].items()):
+            p_approx = (
+                self._P_APPROX[language].format(value=decimals[zone]) if zone in decimals else ""
+            )
             lines.append(
                 template.format(
                     zone=zone,
                     n_rounds=finding["n_rounds"],
                     n_early=finding.get("n_early", "?"),
+                    p_approx=p_approx,
                     h4=finding["h4_noise"],
                     h2=finding["h2_resource_saving"],
                     h1_reason=finding["h1_reason"],
