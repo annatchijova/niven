@@ -72,6 +72,33 @@ def test_below_floor_zone_abstains_without_crashing():
     assert "below the" in verdict["zones"]["north"]["reason"]
 
 
+def test_ability_filter_isolates_one_ability_from_the_pool():
+    con = _db()
+    # Focus team: "dark-cover" all north (a real signal); "paranoia" all south
+    # (an opposite signal that pooling would wash out). Field: both abilities
+    # evenly split, so only the filtered ability should show a real finding.
+    rows = (
+        [("s", "g1", 1, "T1", "Focus", "attacker", "p1", "dark-cover", "north", "t")] * 30
+        + [("s", "g1", 1, "T1", "Focus", "attacker", "p1", "paranoia", "south", "t")] * 30
+        + [("s", "g2", 1, "T2", "Other", "attacker", "p2", "dark-cover", "south", "t")] * 30
+        + [("s", "g2", 1, "T2", "Other", "attacker", "p2", "dark-cover", "north", "t")] * 30
+        + [("s", "g2", 1, "T2", "Other", "attacker", "p2", "paranoia", "south", "t")] * 30
+        + [("s", "g2", 1, "T2", "Other", "attacker", "p2", "paranoia", "north", "t")] * 30
+    )
+    con.executemany("INSERT INTO ability_casts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+
+    pooled = evaluate(con, "Focus", "attacker")
+    dark_cover_only = evaluate(con, "Focus", "attacker", ability="dark-cover")
+
+    assert pooled["ability"] is None
+    assert dark_cover_only["ability"] == "dark-cover"
+    # Pooled (north from dark-cover + south from paranoia, 30 each) looks
+    # like an even split against the field -- no finding.
+    assert all(f["verdict"] == "ABSTAIN" for f in pooled["zones"].values())
+    # Filtered to just dark-cover, the north bias is real and visible.
+    assert dark_cover_only["zones"]["north"]["verdict"] == "favored_vs_field"
+
+
 def test_only_game_ids_restricts_the_focus_team_but_not_the_field():
     con = _db()
     # Focus team: 30 casts in game g1 (all north), 30 more in g2 (all south).

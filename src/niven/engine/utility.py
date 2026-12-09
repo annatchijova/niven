@@ -16,12 +16,16 @@ What this measures, and what it explicitly does not:
   which could have, is empty throughout for VALORANT). A team "casting
   utility in zone Z" is evidence they were standing and engaging with Z,
   not proof of where the smoke/wall/dart ended up.
-- Every ability is pooled together -- a flash, a smoke, and a recon dart
-  all count the same. That's a real simplification: a controller's smoke
-  placement and a duelist's flash serve different tactical purposes, and
-  collapsing them loses that distinction. Reopen this if a single-ability
-  breakdown (e.g., only Controller-slot abilities) turns out to tell a
-  cleaner story once there's time to check per-ability sample sizes.
+- By default every ability is pooled together -- a flash, a smoke, and a
+  recon dart all count the same. That's a real simplification: a
+  controller's smoke placement and a duelist's flash serve different
+  tactical purposes, and collapsing them loses that distinction. `ability`
+  lets a caller narrow to one specific ability instead; checked against
+  real data before using it this way -- the most-cast ability
+  ("dark-cover", Omen's smoke) has 84-577 casts per team/map/side cell in
+  this dataset, comfortably above the sample floor, so a per-ability test
+  is honest here, not forced the way it would be for Operator's far
+  thinner sample.
 - No causal or intent claim: a zone being favored for utility usage is a
   descriptive fact about where a team operates, not evidence of deception,
   weakness, or any of the H1-H4 vocabulary `site_concession` uses -- this
@@ -47,6 +51,7 @@ def _zone_counts(
     side: str,
     team_name: str | None,
     exclude: bool,
+    ability: str | None = None,
     only_game_ids: frozenset[str] | None = None,
 ) -> dict[str, int]:
     op = "!=" if exclude else "="
@@ -55,6 +60,9 @@ def _zone_counts(
         f"WHERE g.map_name = ? AND ac.side = ? AND ac.team_name {op} ?"
     )
     params: list = [map_name, side, team_name]
+    if ability is not None:
+        query += " AND ac.ability = ?"
+        params.append(ability)
     if only_game_ids is not None:
         placeholders = ", ".join("?" for _ in only_game_ids)
         query += f" AND ac.game_id IN ({placeholders})"
@@ -68,9 +76,14 @@ def evaluate(
     focus_team_name: str,
     side: str,
     map_name: str = "lotus",
+    ability: str | None = None,
     only_game_ids: frozenset[str] | None = None,
 ) -> dict:
     """Zone-disproportion test for one team's utility casts, on one side, vs the field.
+
+    `ability`, when given, narrows the test to that one ability (e.g.
+    "dark-cover") instead of pooling every ability together -- see the
+    module docstring for the sample-size check behind this.
 
     `only_game_ids`, when given, restricts *only* the focus team's own casts
     to that subset of games -- the field baseline stays unrestricted, since
@@ -80,9 +93,10 @@ def evaluate(
     `niven.engine.canonical.seal`.
     """
     focus_counts = _zone_counts(
-        con, map_name, side, focus_team_name, exclude=False, only_game_ids=only_game_ids
+        con, map_name, side, focus_team_name, exclude=False, ability=ability,
+        only_game_ids=only_game_ids,
     )
-    field_counts = _zone_counts(con, map_name, side, focus_team_name, exclude=True)
+    field_counts = _zone_counts(con, map_name, side, focus_team_name, exclude=True, ability=ability)
 
     zones = sorted(set(focus_counts) | set(field_counts))
     n_tests = sum(1 for z in zones if focus_counts.get(z, 0) >= MIN_ZONE_SAMPLE)
@@ -143,6 +157,7 @@ def evaluate(
     return {
         "question": "utility_zone_bias",
         "map": map_name,
+        "ability": ability,  # None means pooled across every ability, as before
         "focus_team_name": focus_team_name,
         "side": side,
         "n_zones_tested": n_tests,
