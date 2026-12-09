@@ -9,7 +9,7 @@ which is the concrete, checkable version of "narrating doesn't decide."
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 from niven.narrator.display import p_value_annotations
 from niven.narrator.prompts import build_prompt
@@ -27,7 +27,7 @@ class NullNarrator:
     it cannot editorialize because it has no model generating free text.
     """
 
-    _ZONE_TEMPLATES = {
+    _ZONE_TEMPLATES: ClassVar[dict[str, str]] = {
         "es": (
             "Zona {zone}: {n_rounds} rondas de defensa con plant, {n_early} tempranas"
             "{p_approx}. H4 (ruido): {h4}. H2 (ahorro de recursos): {h2}. "
@@ -42,13 +42,16 @@ class NullNarrator:
         ),
     }
 
-    _P_APPROX = {"es": " (p ≈ {value}, lectura cosmetica)", "en": " (p ≈ {value}, cosmetic reading)"}
+    _P_APPROX: ClassVar[dict[str, str]] = {
+        "es": " (p ≈ {value}, lectura cosmetica)",
+        "en": " (p ≈ {value}, cosmetic reading)",
+    }
 
-    _REPETITION_HIT = {
+    _REPETITION_HIT: ClassVar[dict[str, str]] = {
         "es": "Partida {game_id}: {n_rounds} plants, {observed_runs} rachas{p_approx} -- {reason}",
         "en": "Game {game_id}: {n_rounds} plants, {observed_runs} runs{p_approx} -- {reason}",
     }
-    _REPETITION_SUMMARY = {
+    _REPETITION_SUMMARY: ClassVar[dict[str, str]] = {
         "es": "{n_abstain} de {n_total} partidas: ABSTAIN (sin racha distinguible del azar).",
         "en": "{n_abstain} of {n_total} games: ABSTAIN (no streak distinguishable from chance).",
     }

@@ -10,14 +10,14 @@ staying exercised only by chance against whatever the real dataset shows.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import duckdb
 
-from niven.engine.canonical import seal
-from niven.engine.site_concession import evaluate
 from niven.data.duckstore import _SCHEMA, write_games, write_rounds
 from niven.data.rounds import GameInfo, RoundRecord
+from niven.engine.canonical import seal
+from niven.engine.site_concession import evaluate
 
 _SOUTH_Y = -5000.0  # inside the "south" zone (see niven.engine.zones)
 _NORTH_Y = 6000.0  # inside the "north" zone
@@ -28,7 +28,7 @@ def _iso(base: datetime, seconds: float) -> str:
 
 
 def _round(game_id, n, plant_y, time_to_plant, loadout_value, focus_won=True):
-    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
     live_start = _iso(base, n * 200)
     plant_at = _iso(base, n * 200 + time_to_plant)
     return RoundRecord(

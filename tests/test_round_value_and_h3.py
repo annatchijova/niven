@@ -45,6 +45,6 @@ def test_rest_is_every_row_outside_the_zone_and_early_cell():
     unrelated = [_row("north", False, False) for _ in range(22)]
     rows = early_rows + unrelated
 
-    verdict, reason = _test_conditioning(rows, early_rows, "south")
+    _verdict, reason = _test_conditioning(rows, early_rows, "south")
 
     assert "22" in reason

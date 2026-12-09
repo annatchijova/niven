@@ -83,7 +83,9 @@ ECO_MAX = 5000
 
 
 def _parse(ts: str) -> datetime:
-    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    # Python 3.11+ (this project's minimum, per pyproject.toml) parses a
+    # trailing "Z" natively; no need to rewrite it to "+00:00" first.
+    return datetime.fromisoformat(ts)
 
 
 def buy_type(loadout_value: int | None) -> str:
@@ -163,8 +165,10 @@ def _test_conditioning(
     if len(early_rows) < MIN_ZONE_SAMPLE:
         return (
             "ABSTAIN",
-            f"only {len(early_rows)} early concessions in {zone}, below the "
-            f"{MIN_ZONE_SAMPLE}-round floor for testing high-value concentration",
+            (
+                f"only {len(early_rows)} early concessions in {zone}, below the "
+                f"{MIN_ZONE_SAMPLE}-round floor for testing high-value concentration"
+            ),
         )
 
     a = sum(1 for r in early_rows if r.is_high_value)
@@ -184,16 +188,20 @@ def _test_conditioning(
     if rate_in > rate_out and p_value <= significant_p:
         return (
             "evidence_consistent_with",
-            f"{a}/{len(early_rows)} early concessions in {zone} are high-value rounds "
-            f"(map/series point or overtime), versus {c}/{len(rest)} in the rest of the "
-            f"sample, p={p_value} <= {significant_p} two-sided exact -- consistent with "
-            "deliberate conditioning, but equally consistent with the defense simply "
-            "playing worse under pressure; this test cannot tell those apart",
+            (
+                f"{a}/{len(early_rows)} early concessions in {zone} are high-value rounds "
+                f"(map/series point or overtime), versus {c}/{len(rest)} in the rest of the "
+                f"sample, p={p_value} <= {significant_p} two-sided exact -- consistent with "
+                "deliberate conditioning, but equally consistent with the defense simply "
+                "playing worse under pressure; this test cannot tell those apart"
+            ),
         )
     return (
         "ABSTAIN",
-        f"high-value concentration among {zone}'s early concessions ({a}/{len(early_rows)}) "
-        f"isn't distinguishable from the baseline rate ({c}/{len(rest)}) at p={p_value}",
+        (
+            f"high-value concentration among {zone}'s early concessions ({a}/{len(early_rows)}) "
+            f"isn't distinguishable from the baseline rate ({c}/{len(rest)}) at p={p_value}"
+        ),
     )
 
 

@@ -9,7 +9,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.8"]
+# Narrator backends import these lazily (see niven/narrator/backends.py) --
+# neither is needed to run the extractors, the hypothesis engines, or the
+# tests; only to actually construct AnthropicNarrator/OpenAINarrator.
+narrator = ["anthropic", "openai"]
 
 [build-system]
 requires = ["setuptools>=68"]
