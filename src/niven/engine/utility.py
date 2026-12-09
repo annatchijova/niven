@@ -1,7 +1,7 @@
 """Utility-as-signal engine -- hackathon blueprint (a), honestly scoped.
 
-Question: does a team cast ability utility disproportionately in one Lotus
-zone, on a given side, compared to the field (every other team that shows
+Question: does a team cast ability utility disproportionately in one zone
+of a given map, on a given side, compared to the field (every other team that shows
 up in this dataset's ability casts -- every opponent Cloud9, Cloud9 GC, or
 Leviatan actually played, not a full league, but real data, not an
 assumed uniform baseline)?
@@ -43,19 +43,23 @@ SIGNIFICANT_P = Fraction(1, 20)
 
 def _zone_counts(
     con: duckdb.DuckDBPyConnection,
+    map_name: str,
     side: str,
     team_name: str | None,
     exclude: bool,
     only_game_ids: frozenset[str] | None = None,
 ) -> dict[str, int]:
     op = "!=" if exclude else "="
-    query = f"SELECT zone, count(*) FROM ability_casts WHERE side = ? AND team_name {op} ?"
-    params: list = [side, team_name]
+    query = (
+        "SELECT ac.zone, count(*) FROM ability_casts ac JOIN games g ON ac.game_id = g.game_id "
+        f"WHERE g.map_name = ? AND ac.side = ? AND ac.team_name {op} ?"
+    )
+    params: list = [map_name, side, team_name]
     if only_game_ids is not None:
         placeholders = ", ".join("?" for _ in only_game_ids)
-        query += f" AND game_id IN ({placeholders})"
+        query += f" AND ac.game_id IN ({placeholders})"
         params.extend(only_game_ids)
-    query += " GROUP BY zone"
+    query += " GROUP BY ac.zone"
     return dict(con.execute(query, params).fetchall())
 
 
@@ -63,6 +67,7 @@ def evaluate(
     con: duckdb.DuckDBPyConnection,
     focus_team_name: str,
     side: str,
+    map_name: str = "lotus",
     only_game_ids: frozenset[str] | None = None,
 ) -> dict:
     """Zone-disproportion test for one team's utility casts, on one side, vs the field.
@@ -74,8 +79,10 @@ def evaluate(
     were also smaller." Returns a payload ready for
     `niven.engine.canonical.seal`.
     """
-    focus_counts = _zone_counts(con, side, focus_team_name, exclude=False, only_game_ids=only_game_ids)
-    field_counts = _zone_counts(con, side, focus_team_name, exclude=True)
+    focus_counts = _zone_counts(
+        con, map_name, side, focus_team_name, exclude=False, only_game_ids=only_game_ids
+    )
+    field_counts = _zone_counts(con, map_name, side, focus_team_name, exclude=True)
 
     zones = sorted(set(focus_counts) | set(field_counts))
     n_tests = sum(1 for z in zones if focus_counts.get(z, 0) >= MIN_ZONE_SAMPLE)
@@ -135,7 +142,7 @@ def evaluate(
 
     return {
         "question": "utility_zone_bias",
-        "map": "lotus",
+        "map": map_name,
         "focus_team_name": focus_team_name,
         "side": side,
         "n_zones_tested": n_tests,

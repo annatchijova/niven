@@ -16,10 +16,10 @@ def _write_supplement(path, envelopes):
             writer.write((json.dumps(env) + "\n").encode("utf-8"))
 
 
-def _round(n, live_start, round_end):
+def _round(n, live_start, round_end, game_id="g1"):
     return RoundRecord(
         series_id="s1",
-        game_id="g1",
+        game_id=game_id,
         round_number=n,
         round_segment_id=f"round-{n}",
         focus_team_id="79",
@@ -122,3 +122,96 @@ def test_cast_is_matched_to_the_right_round_team_and_side(tmp_path):
     assert by_round[2].team_name == "NRG"
     assert by_round[2].side == "attacker"
     assert by_round[2].zone == "north"
+
+
+def test_map_is_detected_per_round_haven_uses_x_axis(tmp_path):
+    """The extractor reads each round's own map from the games join -- it isn't told
+    which map it's looking at, and Haven separates on x (not y, like Lotus)."""
+    data_dir = tmp_path
+    (data_dir / "meta").mkdir()
+    (data_dir / "val-ability-supplements").mkdir()
+
+    with open(data_dir / "meta" / "rosters.csv", "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["title", "series_id", "game_id", "game_number", "team_id", "team_name",
+                          "side", "player_id", "player_name", "character_id", "character_name",
+                          "participation_status", "session"])
+        writer.writerow(["val", "s1", "g_haven", "1", "79", "Cloud9", "defender", "p1", "Alice",
+                          "omen", "omen", "active", "1"])
+
+    envelopes = [
+        {
+            "series_id": "s1", "game_id": "g_haven", "grid_event_id": "e1", "in_grid": True,
+            "occurred_at": "2026-01-01T00:00:30.000Z", "player_id": "p1", "ability": "dark-cover",
+            "interpolated": {"position": {"x": -3057.47, "y": 0.0, "z": 0.0}}, "quality": "ok",
+        },
+    ]
+    _write_supplement(data_dir / "val-ability-supplements" / "s1.jsonl.zst", envelopes)
+
+    con = duckdb.connect(":memory:")
+    con.execute(_SCHEMA)
+    write_games(
+        con,
+        [
+            GameInfo(
+                series_id="s1", game_id="g_haven", map_name="haven", patch="1.0",
+                started_at="2026-01-01T00:00:00.000Z",
+                bounds_min_x=-5000, bounds_min_y=-11000, bounds_max_x=8000, bounds_max_y=-8000,
+            )
+        ],
+    )
+    write_rounds(
+        con,
+        [_round(1, "2026-01-01T00:00:00.000Z", "2026-01-01T00:01:00.000Z", game_id="g_haven")],
+    )
+
+    roster = load_roster(data_dir)
+    casts = extract_casts_for_series(con, data_dir, "s1", roster)
+
+    assert len(casts) == 1
+    assert casts[0].zone == "west"  # Haven's x-axis boundary, not Lotus's y-axis one
+
+
+def test_unsupported_map_is_skipped_not_misclassified(tmp_path):
+    data_dir = tmp_path
+    (data_dir / "meta").mkdir()
+    (data_dir / "val-ability-supplements").mkdir()
+
+    with open(data_dir / "meta" / "rosters.csv", "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["title", "series_id", "game_id", "game_number", "team_id", "team_name",
+                          "side", "player_id", "player_name", "character_id", "character_name",
+                          "participation_status", "session"])
+        writer.writerow(["val", "s1", "g_ascent", "1", "79", "Cloud9", "defender", "p1", "Alice",
+                          "omen", "omen", "active", "1"])
+
+    envelopes = [
+        {
+            "series_id": "s1", "game_id": "g_ascent", "grid_event_id": "e1", "in_grid": True,
+            "occurred_at": "2026-01-01T00:00:30.000Z", "player_id": "p1", "ability": "dark-cover",
+            "interpolated": {"position": {"x": 0.0, "y": 0.0, "z": 0.0}}, "quality": "ok",
+        },
+    ]
+    _write_supplement(data_dir / "val-ability-supplements" / "s1.jsonl.zst", envelopes)
+
+    con = duckdb.connect(":memory:")
+    con.execute(_SCHEMA)
+    write_games(
+        con,
+        [
+            GameInfo(
+                series_id="s1", game_id="g_ascent", map_name="ascent", patch="1.0",
+                started_at="2026-01-01T00:00:00.000Z",
+                bounds_min_x=0, bounds_min_y=0, bounds_max_x=1, bounds_max_y=1,
+            )
+        ],
+    )
+    write_rounds(
+        con,
+        [_round(1, "2026-01-01T00:00:00.000Z", "2026-01-01T00:01:00.000Z", game_id="g_ascent")],
+    )
+
+    roster = load_roster(data_dir)
+    casts = extract_casts_for_series(con, data_dir, "s1", roster)
+
+    assert casts == []

@@ -30,7 +30,7 @@ from math import comb, factorial
 
 import duckdb
 
-from niven.engine.zones import lotus_zone
+from niven.engine.zones import zone_for
 
 MIN_SEQUENCE_LEN = 4
 MAX_ARRANGEMENTS = 200_000  # guards against an expensive exact enumeration; ABSTAIN instead
@@ -123,17 +123,18 @@ def clustering_p_value(seq: tuple[str, ...]) -> Fraction | None:
 def _fetch_zone_sequences(
     con: duckdb.DuckDBPyConnection,
     focus_team_name: str,
+    map_name: str,
     only_game_ids: frozenset[str] | None = None,
 ) -> dict[str, tuple[str, ...]]:
     query = """
-        SELECT r.game_id, r.round_number, r.plant_y
+        SELECT r.game_id, r.round_number, r.plant_x, r.plant_y
         FROM rounds r JOIN games g ON r.game_id = g.game_id
-        WHERE g.map_name = 'lotus'
+        WHERE g.map_name = ?
           AND r.focus_side = 'defender'
           AND r.focus_team_name = ?
           AND r.plant_x IS NOT NULL
     """
-    params: list = [focus_team_name]
+    params: list = [map_name, focus_team_name]
     if only_game_ids is not None:
         placeholders = ", ".join("?" for _ in only_game_ids)
         query += f" AND r.game_id IN ({placeholders})"
@@ -142,28 +143,29 @@ def _fetch_zone_sequences(
     rows = con.execute(query, params).fetchall()
 
     sequences: dict[str, list[str]] = {}
-    for game_id, _round_number, plant_y in rows:
-        sequences.setdefault(game_id, []).append(lotus_zone(plant_y))
+    for game_id, _round_number, plant_x, plant_y in rows:
+        sequences.setdefault(game_id, []).append(zone_for(map_name, plant_x, plant_y))
     return {game_id: tuple(zones) for game_id, zones in sequences.items()}
 
 
 def evaluate(
     con: duckdb.DuckDBPyConnection,
     focus_team_name: str,
+    map_name: str = "lotus",
     only_game_ids: frozenset[str] | None = None,
 ) -> dict:
-    """Per-game exact clustering test, for one team's Lotus defense rounds.
+    """Per-game exact clustering test, for one team's defense rounds on `map_name`.
 
-    Each map is tested on its own, against its *own* zone counts as the
-    null -- not pooled across maps, which would mix patches, opponents,
-    and map-halves into one misleading number (the same caution
+    Each game is tested on its own, against its *own* zone counts as the
+    null -- not pooled across games or maps, which would mix patches,
+    opponents, and map-halves into one misleading number (the same caution
     `f1-valorant-inteligencia-competitiva.md` §7 raises about aggregating
     across patches).
 
     `only_game_ids`, when given, restricts the test to that subset of
     games -- see `niven.engine.exposure`.
     """
-    sequences = _fetch_zone_sequences(con, focus_team_name, only_game_ids)
+    sequences = _fetch_zone_sequences(con, focus_team_name, map_name, only_game_ids)
 
     # Pass 1: find every game that actually gets a real exact test (as opposed
     # to an ABSTAIN for being too short, or too expensive to enumerate), before
@@ -239,7 +241,7 @@ def evaluate(
 
     return {
         "question": "zone_repetition",
-        "map": "lotus",
+        "map": map_name,
         "focus_team_name": focus_team_name,
         "n_games_tested": len(games),
         "n_real_tests": n_tests,

@@ -15,10 +15,24 @@ def _seed(con, rows):
 
 
 def _db():
-    from niven.data.duckstore import _SCHEMA
+    from niven.data.duckstore import _SCHEMA, write_games
+    from niven.data.rounds import GameInfo
 
     con = duckdb.connect(":memory:")
     con.execute(_SCHEMA)
+    # utility.evaluate joins ability_casts to games (to filter by map), so every
+    # synthetic game_id used below needs a matching games row.
+    write_games(
+        con,
+        [
+            GameInfo(
+                series_id="s", game_id=gid, map_name="lotus", patch="1.0",
+                started_at="2026-01-01T00:00:00.000Z",
+                bounds_min_x=0, bounds_min_y=-6000, bounds_max_x=12000, bounds_max_y=7000,
+            )
+            for gid in ("g1", "g2", "g3")
+        ],
+    )
     return con
 
 

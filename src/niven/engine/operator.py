@@ -3,7 +3,7 @@
 The Operator is the most expensive weapon in the game (4700 credits) and
 the only one-shot-to-the-body rifle at range -- a single buy decision with
 an outsized tactical footprint. This module asks two questions about a
-team's own Operator purchases on Lotus:
+team's own Operator purchases on a given map:
 
 1. **Economic discipline.** A rational buy only happens on a full-buy
    round (there's no credit reason to spend 4700 on an eco/force round).
@@ -41,7 +41,7 @@ from dataclasses import dataclass
 import duckdb
 
 from niven.engine.site_concession import buy_type
-from niven.engine.zones import lotus_zone
+from niven.engine.zones import zone_for
 
 
 @dataclass(frozen=True)
@@ -53,25 +53,26 @@ class OperatorRound:
 
 
 def _fetch_operator_rounds(
-    con: duckdb.DuckDBPyConnection, focus_team_name: str
+    con: duckdb.DuckDBPyConnection, focus_team_name: str, map_name: str
 ) -> tuple[int, list[OperatorRound]]:
     total = con.execute(
         """
         SELECT count(*) FROM rounds r JOIN games g ON r.game_id = g.game_id
-        WHERE g.map_name = 'lotus' AND r.focus_team_name = ?
+        WHERE g.map_name = ? AND r.focus_team_name = ?
         """,
-        [focus_team_name],
+        [map_name, focus_team_name],
     ).fetchone()[0]
 
     rows = con.execute(
         """
-        SELECT r.game_id, r.round_number, r.focus_loadout_value, r.focus_operator_y
+        SELECT r.game_id, r.round_number, r.focus_loadout_value,
+               r.focus_operator_x, r.focus_operator_y
         FROM rounds r JOIN games g ON r.game_id = g.game_id
-        WHERE g.map_name = 'lotus'
+        WHERE g.map_name = ?
           AND r.focus_team_name = ?
           AND r.focus_operator_holder_id IS NOT NULL
         """,
-        [focus_team_name],
+        [map_name, focus_team_name],
     ).fetchall()
 
     operator_rounds = [
@@ -79,21 +80,21 @@ def _fetch_operator_rounds(
             game_id=game_id,
             round_number=round_number,
             buy_type=buy_type(loadout_value),
-            zone=lotus_zone(op_y) if op_y is not None else None,
+            zone=zone_for(map_name, op_x, op_y) if op_y is not None else None,
         )
-        for game_id, round_number, loadout_value, op_y in rows
+        for game_id, round_number, loadout_value, op_x, op_y in rows
     ]
     return total, operator_rounds
 
 
-def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
-    """Operator buy discipline and a descriptive held-angle count, for one team on Lotus.
+def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str, map_name: str = "lotus") -> dict:
+    """Operator buy discipline and a descriptive held-angle count, for one team on `map_name`.
 
     Returns a payload ready for `niven.engine.canonical.seal`. There is no
     hypothesis test in the `zones` breakdown -- see the module docstring
     for why; it's counts, labeled as such.
     """
-    total_rounds, operator_rounds = _fetch_operator_rounds(con, focus_team_name)
+    total_rounds, operator_rounds = _fetch_operator_rounds(con, focus_team_name, map_name)
 
     off_economy_buys = [
         {"game_id": r.game_id, "round_number": r.round_number, "buy_type": r.buy_type}
@@ -108,7 +109,7 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
 
     return {
         "question": "operator_profile",
-        "map": "lotus",
+        "map": map_name,
         "focus_team_name": focus_team_name,
         "total_rounds": total_rounds,
         "n_operator_rounds": len(operator_rounds),

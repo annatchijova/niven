@@ -48,9 +48,10 @@ What this test can and can't distinguish, honestly:
   ABSTAIN discipline.
 
 "Early" is defined as faster than the median plant time across every
-Lotus round with a plant in this dataset (53.606 s from freezetime-end to
-plant, n=595, computed in this project's own session) -- a data-derived
-split, not a guessed number.
+round with a plant *on that map*, in this dataset (53.606 s over 595
+Lotus plants; 53.189 s over 477 Haven plants, both computed in this
+project's own session) -- a data-derived split per map, not a guessed
+number, and not shared across maps even where two medians land close.
 """
 
 from __future__ import annotations
@@ -63,9 +64,14 @@ import duckdb
 
 from niven.engine.exact_stats import fisher_exact_two_sided
 from niven.engine.round_value import high_value_round_numbers
-from niven.engine.zones import lotus_zone
+from niven.engine.zones import zone_for
 
-EARLY_THRESHOLD_SECONDS = 54  # ceil(median of 595 real Lotus plant times = 53.606s)
+# "Early" is faster than the median plant time across every real plant in
+# that specific map's data -- derived per map, never shared, even where two
+# maps' medians happen to land close (Lotus and Haven both round up to 54s,
+# independently, from different samples: 53.606s over 595 Lotus plants,
+# 53.189s over 477 Haven plants).
+MAP_EARLY_THRESHOLD_SECONDS = {"lotus": 54, "haven": 54}
 MIN_ZONE_SAMPLE = 5  # below this, a zone's rate isn't worth testing at all
 SIGNIFICANT_P = Fraction(1, 20)  # alpha = 0.05, as an exact fraction
 
@@ -101,18 +107,20 @@ class ZoneRow:
 def _fetch_defense_rounds(
     con: duckdb.DuckDBPyConnection,
     focus_team_name: str,
+    map_name: str,
     only_game_ids: frozenset[str] | None = None,
 ) -> list[ZoneRow]:
+    early_threshold = MAP_EARLY_THRESHOLD_SECONDS[map_name]
     query = """
-        SELECT r.game_id, r.round_number, r.plant_y, r.live_start_at,
+        SELECT r.game_id, r.round_number, r.plant_x, r.plant_y, r.live_start_at,
                r.plant_occurred_at, r.focus_loadout_value
         FROM rounds r JOIN games g ON r.game_id = g.game_id
-        WHERE g.map_name = 'lotus'
+        WHERE g.map_name = ?
           AND r.focus_side = 'defender'
           AND r.focus_team_name = ?
           AND r.plant_x IS NOT NULL
     """
-    params: list = [focus_team_name]
+    params: list = [map_name, focus_team_name]
     if only_game_ids is not None:
         placeholders = ", ".join("?" for _ in only_game_ids)
         query += f" AND r.game_id IN ({placeholders})"
@@ -121,14 +129,14 @@ def _fetch_defense_rounds(
 
     high_value_by_game: dict[str, set[int]] = {}
     out = []
-    for game_id, round_number, plant_y, live_start_at, plant_occurred_at, loadout_value in rows:
+    for game_id, round_number, plant_x, plant_y, live_start_at, plant_occurred_at, loadout_value in rows:
         if game_id not in high_value_by_game:
             high_value_by_game[game_id] = high_value_round_numbers(con, game_id)
         time_to_plant = (_parse(plant_occurred_at) - _parse(live_start_at)).total_seconds()
         out.append(
             ZoneRow(
-                zone=lotus_zone(plant_y),
-                early=time_to_plant < EARLY_THRESHOLD_SECONDS,
+                zone=zone_for(map_name, plant_x, plant_y),
+                early=time_to_plant < early_threshold,
                 buy_type=buy_type(loadout_value),
                 is_high_value=round_number in high_value_by_game[game_id],
             )
@@ -192,9 +200,14 @@ def _test_conditioning(
 def evaluate(
     con: duckdb.DuckDBPyConnection,
     focus_team_name: str,
+    map_name: str = "lotus",
     only_game_ids: frozenset[str] | None = None,
 ) -> dict:
-    """Run the site-concession test for one team's Lotus defense rounds.
+    """Run the site-concession test for one team's defense rounds on `map_name`.
+
+    `map_name` must have derived zone boundaries and an early-plant
+    threshold in `niven.engine.zones`/`MAP_EARLY_THRESHOLD_SECONDS` --
+    raises `KeyError` otherwise, rather than guessing.
 
     `only_game_ids`, when given, restricts the test to that subset of
     games -- used by `niven.engine.exposure` to re-run this same test over
@@ -206,7 +219,7 @@ def evaluate(
     number in it is an int, a str, or a Fraction-as-[numerator,
     denominator] pair, never a float.
     """
-    rows = _fetch_defense_rounds(con, focus_team_name, only_game_ids)
+    rows = _fetch_defense_rounds(con, focus_team_name, map_name, only_game_ids)
     zones = sorted({r.zone for r in rows})
 
     # Bonferroni across however many zones actually get a real test (clear
@@ -345,9 +358,9 @@ def evaluate(
 
     return {
         "question": "site_concession",
-        "map": "lotus",
+        "map": map_name,
         "focus_team_name": focus_team_name,
-        "early_threshold_seconds": EARLY_THRESHOLD_SECONDS,
+        "early_threshold_seconds": MAP_EARLY_THRESHOLD_SECONDS[map_name],
         "total_defense_rounds_with_plant": len(rows),
         "n_zones_tested": n_tests,
         "bonferroni_alpha": [str(corrected_alpha.numerator), str(corrected_alpha.denominator)],

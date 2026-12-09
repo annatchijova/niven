@@ -34,7 +34,7 @@ from pathlib import Path
 import duckdb
 
 from niven.data.feed import iter_envelopes
-from niven.engine.zones import lotus_zone
+from niven.engine.zones import supported_maps, zone_for
 
 
 @dataclass(frozen=True)
@@ -95,11 +95,10 @@ def extract_casts_for_series(
 
         match = con.execute(
             """
-            SELECT r.round_number,
+            SELECT r.round_number, g.map_name,
                    CASE WHEN r.focus_team_id = ? THEN r.focus_side ELSE r.opponent_side END AS side
             FROM rounds r JOIN games g ON r.game_id = g.game_id
             WHERE r.game_id = ?
-              AND g.map_name = 'lotus'
               AND (r.focus_team_id = ? OR r.opponent_team_id = ?)
               AND r.live_start_at <= ?
               AND ? <= r.round_end_occurred_at
@@ -109,7 +108,9 @@ def extract_casts_for_series(
         ).fetchone()
         if match is None:
             continue
-        round_number, side = match
+        round_number, map_name, side = match
+        if map_name not in supported_maps():
+            continue  # no derived zone boundaries for this map yet -- skip, don't guess
 
         position = interpolated["position"]
         records.append(
@@ -122,7 +123,7 @@ def extract_casts_for_series(
                 side=side,
                 player_id=player_id,
                 ability=envelope.get("ability"),
-                zone=lotus_zone(position["y"]),
+                zone=zone_for(map_name, position["x"], position["y"]),
                 occurred_at=envelope["occurred_at"],
             )
         )
