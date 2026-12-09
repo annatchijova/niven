@@ -3,13 +3,18 @@
 The README's inversion ("if we can infer this about a rival, what could a
 rival infer about us?") only means something if it's measured, not just
 asserted. This module reuses the exact same tested engines
-(`site_concession`, `zone_repetition`) -- not a separate implementation --
-and runs each one over a growing, chronologically-ordered prefix of a
-team's own public matches: the first game, the first two, the first three,
-and so on. The smallest prefix size at which a finding first turns
-significant is the *detection horizon*: how many of our own public Lotus
-maps would a rival studying us, with the same tools we use on them, have
-needed before this pattern became visible.
+(`site_concession`, `zone_repetition`, `utility`) -- not a separate
+implementation -- and runs each one over a growing, chronologically-
+ordered prefix of a team's own public matches: the first game, the first
+two, the first three, and so on. The smallest prefix size at which a
+finding first turns significant is the *detection horizon*: how many of
+our own public Lotus maps would a rival studying us, with the same tools
+we use on them, have needed before this pattern became visible.
+
+`operator` has no detection-horizon entry here on purpose: it has no
+hypothesis test to re-run incrementally (4-19 Operator rounds per team,
+total, reported descriptively for exactly that reason -- see its module
+docstring), so there is nothing for this module to threshold.
 
 This reuses the same statistical machinery already verified against real
 data elsewhere in this project -- but running it incrementally introduces
@@ -28,11 +33,12 @@ from fractions import Fraction
 
 import duckdb
 
-from niven.engine import site_concession, zone_repetition
+from niven.engine import site_concession, utility, zone_repetition
 from niven.engine.site_concession import SIGNIFICANT_P
 
 
 def _chronological_game_ids(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> list[str]:
+    """Games with a defense-round plant -- the unit `site_concession`/`zone_repetition` test."""
     rows = con.execute(
         """
         SELECT DISTINCT g.game_id, g.started_at
@@ -41,6 +47,20 @@ def _chronological_game_ids(con: duckdb.DuckDBPyConnection, focus_team_name: str
           AND r.focus_side = 'defender'
           AND r.focus_team_name = ?
           AND r.plant_x IS NOT NULL
+        ORDER BY g.started_at
+        """,
+        [focus_team_name],
+    ).fetchall()
+    return [game_id for game_id, _started_at in rows]
+
+
+def _chronological_lotus_game_ids(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> list[str]:
+    """Every Lotus game this team played, either side -- the unit `utility` tests."""
+    rows = con.execute(
+        """
+        SELECT DISTINCT g.game_id, g.started_at
+        FROM rounds r JOIN games g ON r.game_id = g.game_id
+        WHERE g.map_name = 'lotus' AND r.focus_team_name = ?
         ORDER BY g.started_at
         """,
         [focus_team_name],
@@ -79,6 +99,22 @@ def _site_concession_fires(verdict: dict, extra_divisor: int) -> list[str]:
 
 def _zone_repetition_fires(verdict: dict) -> list[str]:
     return [gid for gid, g in verdict["games"].items() if g["verdict"] == "evidence_of_clustering"]
+
+
+def _utility_fires(verdict: dict, extra_divisor: int) -> list[str]:
+    """Same double correction as `_site_concession_fires`, for the utility engine."""
+    inner_n = verdict["n_zones_tested"] or 1
+    threshold = SIGNIFICANT_P / (inner_n * extra_divisor)
+
+    hits = []
+    for zone, finding in verdict["zones"].items():
+        pair = finding.get("p_value")
+        if pair is None or finding["verdict"] == "ABSTAIN":
+            continue
+        p_value = Fraction(int(pair[0]), int(pair[1]))
+        if p_value <= threshold:
+            hits.append(zone)
+    return hits
 
 
 def detection_horizon(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
@@ -122,6 +158,34 @@ def detection_horizon(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> d
             zone_repetition_game = game_id
             break
 
+    utility_game_ids = _chronological_lotus_game_ids(con, focus_team_name)
+    utility_n_prefixes = len(utility_game_ids)
+    utility_results: dict[str, dict] = {}
+    for side in ("attacker", "defender"):
+        horizon = None
+        zone = None
+        for prefix_size in range(1, utility_n_prefixes + 1):
+            prefix = frozenset(utility_game_ids[:prefix_size])
+            u_verdict = utility.evaluate(con, focus_team_name, side, only_game_ids=prefix)
+            fired = _utility_fires(u_verdict, extra_divisor=utility_n_prefixes)
+            if fired:
+                horizon = prefix_size
+                zone = fired[0]
+                break
+        utility_results[side] = {
+            "games_needed": horizon,
+            "first_zone": zone,
+            "reason": (
+                f"a rival testing the same utility-zone-bias question against our own public "
+                f"{side} rounds, in chronological order, would have needed {horizon} of our "
+                f"{utility_n_prefixes} Lotus maps before zone '{zone}' turned up significant "
+                "against the field"
+                if horizon is not None
+                else f"never turned significant against the field across all "
+                f"{utility_n_prefixes} of our Lotus maps available today"
+            ),
+        }
+
     return {
         "question": "detection_horizon",
         "map": "lotus",
@@ -152,4 +216,5 @@ def detection_horizon(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> d
                 "significant same-zone streak"
             ),
         },
+        "utility": utility_results,
     }

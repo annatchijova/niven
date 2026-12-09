@@ -41,21 +41,40 @@ MIN_ZONE_SAMPLE = 5
 SIGNIFICANT_P = Fraction(1, 20)
 
 
-def _zone_counts(con: duckdb.DuckDBPyConnection, side: str, team_name: str | None, exclude: bool) -> dict[str, int]:
+def _zone_counts(
+    con: duckdb.DuckDBPyConnection,
+    side: str,
+    team_name: str | None,
+    exclude: bool,
+    only_game_ids: frozenset[str] | None = None,
+) -> dict[str, int]:
     op = "!=" if exclude else "="
-    rows = con.execute(
-        f"SELECT zone, count(*) FROM ability_casts WHERE side = ? AND team_name {op} ? GROUP BY zone",
-        [side, team_name],
-    ).fetchall()
-    return dict(rows)
+    query = f"SELECT zone, count(*) FROM ability_casts WHERE side = ? AND team_name {op} ?"
+    params: list = [side, team_name]
+    if only_game_ids is not None:
+        placeholders = ", ".join("?" for _ in only_game_ids)
+        query += f" AND game_id IN ({placeholders})"
+        params.extend(only_game_ids)
+    query += " GROUP BY zone"
+    return dict(con.execute(query, params).fetchall())
 
 
-def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str, side: str) -> dict:
+def evaluate(
+    con: duckdb.DuckDBPyConnection,
+    focus_team_name: str,
+    side: str,
+    only_game_ids: frozenset[str] | None = None,
+) -> dict:
     """Zone-disproportion test for one team's utility casts, on one side, vs the field.
 
-    Returns a payload ready for `niven.engine.canonical.seal`.
+    `only_game_ids`, when given, restricts *only* the focus team's own casts
+    to that subset of games -- the field baseline stays unrestricted, since
+    `niven.engine.exposure`'s detection-horizon question is "how much of our
+    own history would a rival need," not "what if the rest of the league
+    were also smaller." Returns a payload ready for
+    `niven.engine.canonical.seal`.
     """
-    focus_counts = _zone_counts(con, side, focus_team_name, exclude=False)
+    focus_counts = _zone_counts(con, side, focus_team_name, exclude=False, only_game_ids=only_game_ids)
     field_counts = _zone_counts(con, side, focus_team_name, exclude=True)
 
     zones = sorted(set(focus_counts) | set(field_counts))
@@ -70,8 +89,16 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str, side: str) ->
         d = sum(v for z, v in field_counts.items() if z != zone)
 
         if a < MIN_ZONE_SAMPLE:
+            # Same key set as the branch below, even though most of these can't be
+            # computed yet -- a caller (niven.engine.exposure included) should never
+            # have to branch on which keys happen to be present (this is the same
+            # schema-consistency bug already found and fixed once in site_concession.py).
             zone_findings[zone] = {
                 "focus_casts": a,
+                "focus_rate": None,
+                "field_casts": c,
+                "field_rate": None,
+                "p_value": None,
                 "verdict": "ABSTAIN",
                 "reason": f"only {a} casts in {zone}, below the {MIN_ZONE_SAMPLE}-cast floor",
             }

@@ -58,6 +58,29 @@ def test_below_floor_zone_abstains_without_crashing():
     assert "below the" in verdict["zones"]["north"]["reason"]
 
 
+def test_only_game_ids_restricts_the_focus_team_but_not_the_field():
+    con = _db()
+    # Focus team: 30 casts in game g1 (all north), 30 more in g2 (all south).
+    # Field (another team, game g3): 30 south, 30 north -- an even split.
+    rows = (
+        [("s", "g1", 1, "T1", "Focus", "attacker", "p1", "a", "north", "t")] * 30
+        + [("s", "g2", 1, "T1", "Focus", "attacker", "p1", "a", "south", "t")] * 30
+        + [("s", "g3", 1, "T2", "Other", "attacker", "p2", "a", "south", "t")] * 30
+        + [("s", "g3", 1, "T2", "Other", "attacker", "p2", "a", "north", "t")] * 30
+    )
+    con.executemany("INSERT INTO ability_casts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+
+    only_g1 = frozenset({"g1"})
+    verdict = evaluate(con, "Focus", "attacker", only_game_ids=only_g1)
+
+    # Restricted to g1: focus is 100% north. Field (unrestricted) is 50/50.
+    assert verdict["zones"]["north"]["focus_casts"] == 30
+    assert verdict["zones"]["south"]["focus_casts"] == 0
+    assert verdict["zones"]["north"]["field_casts"] == 30
+    assert verdict["zones"]["south"]["field_casts"] == 30
+    assert verdict["zones"]["north"]["verdict"] == "favored_vs_field"
+
+
 def test_side_is_respected_not_pooled():
     con = _db()
     # Same team, wildly different pattern on each side -- must not blend.
