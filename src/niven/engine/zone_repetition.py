@@ -121,20 +121,25 @@ def clustering_p_value(seq: tuple[str, ...]) -> Fraction | None:
 
 
 def _fetch_zone_sequences(
-    con: duckdb.DuckDBPyConnection, focus_team_name: str
+    con: duckdb.DuckDBPyConnection,
+    focus_team_name: str,
+    only_game_ids: frozenset[str] | None = None,
 ) -> dict[str, tuple[str, ...]]:
-    rows = con.execute(
-        """
+    query = """
         SELECT r.game_id, r.round_number, r.plant_y
         FROM rounds r JOIN games g ON r.game_id = g.game_id
         WHERE g.map_name = 'lotus'
           AND r.focus_side = 'defender'
           AND r.focus_team_name = ?
           AND r.plant_x IS NOT NULL
-        ORDER BY r.game_id, r.round_number
-        """,
-        [focus_team_name],
-    ).fetchall()
+    """
+    params: list = [focus_team_name]
+    if only_game_ids is not None:
+        placeholders = ", ".join("?" for _ in only_game_ids)
+        query += f" AND r.game_id IN ({placeholders})"
+        params.extend(only_game_ids)
+    query += " ORDER BY r.game_id, r.round_number"
+    rows = con.execute(query, params).fetchall()
 
     sequences: dict[str, list[str]] = {}
     for game_id, _round_number, plant_y in rows:
@@ -142,7 +147,11 @@ def _fetch_zone_sequences(
     return {game_id: tuple(zones) for game_id, zones in sequences.items()}
 
 
-def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
+def evaluate(
+    con: duckdb.DuckDBPyConnection,
+    focus_team_name: str,
+    only_game_ids: frozenset[str] | None = None,
+) -> dict:
     """Per-game exact clustering test, for one team's Lotus defense rounds.
 
     Each map is tested on its own, against its *own* zone counts as the
@@ -150,32 +159,54 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
     and map-halves into one misleading number (the same caution
     `f1-valorant-inteligencia-competitiva.md` §7 raises about aggregating
     across patches).
-    """
-    sequences = _fetch_zone_sequences(con, focus_team_name)
 
-    games: dict[str, dict] = {}
+    `only_game_ids`, when given, restricts the test to that subset of
+    games -- see `niven.engine.exposure`.
+    """
+    sequences = _fetch_zone_sequences(con, focus_team_name, only_game_ids)
+
+    # Pass 1: find every game that actually gets a real exact test (as opposed
+    # to an ABSTAIN for being too short, or too expensive to enumerate), before
+    # deciding significance for any of them. Testing N games independently at
+    # the nominal alpha=0.05 each means the chance that *some* game clears it
+    # by pure chance is roughly 1-(0.95)^N, not 5% -- a classic multiple-
+    # comparisons inflation this project's own session walked into (a result
+    # first reported as a real finding at p=0.023 across 16 real tests does
+    # not survive this correction: 0.023 > 0.05/16). The Bonferroni-corrected
+    # threshold below is conservative but auditable, which matters more here
+    # than statistical power.
+    p_values: dict[str, Fraction] = {}
+    abstain_reasons: dict[str, str] = {}
     for game_id, seq in sequences.items():
         if len(seq) < MIN_SEQUENCE_LEN or len(set(seq)) < 2:
-            games[game_id] = {
-                "sequence": list(seq),
-                "verdict": "ABSTAIN",
-                "reason": f"only {len(seq)} plants with {len(set(seq))} distinct zone(s) -- "
-                "too short, or only one zone ever appears, for a clustering test to mean anything",
-            }
+            abstain_reasons[game_id] = (
+                f"only {len(seq)} plants with {len(set(seq))} distinct zone(s) -- "
+                "too short, or only one zone ever appears, for a clustering test to mean anything"
+            )
             continue
-
         p_value = clustering_p_value(seq)
         if p_value is None:
-            games[game_id] = {
-                "sequence": list(seq),
-                "verdict": "ABSTAIN",
-                "reason": f"exact enumeration would exceed {MAX_ARRANGEMENTS} arrangements "
-                "for this game's zone counts -- refusing to approximate",
-            }
+            abstain_reasons[game_id] = (
+                f"exact enumeration would exceed {MAX_ARRANGEMENTS} arrangements "
+                "for this game's zone counts -- refusing to approximate"
+            )
+            continue
+        p_values[game_id] = p_value
+
+    n_tests = len(p_values)
+    corrected_alpha = SIGNIFICANT_P / n_tests if n_tests else SIGNIFICANT_P
+
+    # Pass 2: decide significance for every actually-tested game against the
+    # corrected threshold.
+    games: dict[str, dict] = {}
+    for game_id, seq in sequences.items():
+        if game_id in abstain_reasons:
+            games[game_id] = {"sequence": list(seq), "verdict": "ABSTAIN", "reason": abstain_reasons[game_id]}
             continue
 
+        p_value = p_values[game_id]
         observed_runs = count_runs(seq)
-        if p_value <= SIGNIFICANT_P:
+        if p_value <= corrected_alpha:
             streak_zone, streak_len = longest_run(seq)
             games[game_id] = {
                 "sequence": list(seq),
@@ -186,9 +217,10 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
                 "p_value": [str(p_value.numerator), str(p_value.denominator)],
                 "verdict": "evidence_of_clustering",
                 "reason": f"{observed_runs} runs across {len(seq)} plants is clustered beyond "
-                f"chance (p={p_value} <= {SIGNIFICANT_P} exact, against every distinct "
-                "arrangement of this game's own zone counts) -- the same zone repeats in a row "
-                "more than an exchangeable order would produce. The longest streak is "
+                f"chance (p={p_value} <= {corrected_alpha} Bonferroni-corrected across "
+                f"{n_tests} games tested, nominal alpha {SIGNIFICANT_P}, exact against every "
+                "distinct arrangement of this game's own zone counts) -- the same zone repeats "
+                "in a row more than an exchangeable order would produce. The longest streak is "
                 f"{streak_len} consecutive plants in zone {streak_zone}. This says nothing "
                 "about why: weakness, resource-saving, conditioning, and noise concentrated in "
                 "one map are all still open.",
@@ -201,7 +233,8 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
                 "p_value": [str(p_value.numerator), str(p_value.denominator)],
                 "verdict": "ABSTAIN",
                 "reason": f"{observed_runs} runs across {len(seq)} plants isn't distinguishable "
-                f"from a random arrangement of this game's own zone counts at p={p_value}",
+                f"from a random arrangement of this game's own zone counts at p={p_value} "
+                f"(corrected threshold {corrected_alpha} across {n_tests} games tested)",
             }
 
     return {
@@ -209,5 +242,7 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
         "map": "lotus",
         "focus_team_name": focus_team_name,
         "n_games_tested": len(games),
+        "n_real_tests": n_tests,
+        "bonferroni_alpha": [str(corrected_alpha.numerator), str(corrected_alpha.denominator)],
         "games": games,
     }

@@ -68,6 +68,7 @@ def _build_db(con: duckdb.DuckDBPyConnection, rounds: list[RoundRecord]) -> None
                 game_id="g1",
                 map_name="lotus",
                 patch="1.0",
+                started_at="2026-01-01T00:00:00.000Z",
                 bounds_min_x=0,
                 bounds_min_y=-6000,
                 bounds_max_x=12000,

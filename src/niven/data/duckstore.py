@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS games (
     game_id         VARCHAR PRIMARY KEY,
     map_name        VARCHAR,
     patch           VARCHAR,
+    started_at      VARCHAR,
     bounds_min_x    DOUBLE,
     bounds_min_y    DOUBLE,
     bounds_max_x    DOUBLE,
@@ -65,13 +66,14 @@ def write_games(con: duckdb.DuckDBPyConnection, games: list[GameInfo]) -> None:
     if not games:
         return
     con.executemany(
-        "INSERT OR REPLACE INTO games VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO games VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             (
                 g.series_id,
                 g.game_id,
                 g.map_name,
                 g.patch,
+                g.started_at,
                 g.bounds_min_x,
                 g.bounds_min_y,
                 g.bounds_max_x,

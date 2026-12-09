@@ -98,9 +98,12 @@ class ZoneRow:
     is_high_value: bool
 
 
-def _fetch_defense_rounds(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> list[ZoneRow]:
-    rows = con.execute(
-        """
+def _fetch_defense_rounds(
+    con: duckdb.DuckDBPyConnection,
+    focus_team_name: str,
+    only_game_ids: frozenset[str] | None = None,
+) -> list[ZoneRow]:
+    query = """
         SELECT r.game_id, r.round_number, r.plant_y, r.live_start_at,
                r.plant_occurred_at, r.focus_loadout_value
         FROM rounds r JOIN games g ON r.game_id = g.game_id
@@ -108,9 +111,13 @@ def _fetch_defense_rounds(con: duckdb.DuckDBPyConnection, focus_team_name: str) 
           AND r.focus_side = 'defender'
           AND r.focus_team_name = ?
           AND r.plant_x IS NOT NULL
-        """,
-        [focus_team_name],
-    ).fetchall()
+    """
+    params: list = [focus_team_name]
+    if only_game_ids is not None:
+        placeholders = ", ".join("?" for _ in only_game_ids)
+        query += f" AND r.game_id IN ({placeholders})"
+        params.extend(only_game_ids)
+    rows = con.execute(query, params).fetchall()
 
     high_value_by_game: dict[str, set[int]] = {}
     out = []
@@ -130,7 +137,10 @@ def _fetch_defense_rounds(con: duckdb.DuckDBPyConnection, focus_team_name: str) 
 
 
 def _test_conditioning(
-    rows: list[ZoneRow], early_rows: list[ZoneRow], zone: str
+    rows: list[ZoneRow],
+    early_rows: list[ZoneRow],
+    zone: str,
+    significant_p: Fraction = SIGNIFICANT_P,
 ) -> tuple[str, str]:
     """H3: are this zone's early concessions concentrated in high-value rounds?
 
@@ -163,12 +173,12 @@ def _test_conditioning(
     rate_in = Fraction(a, len(early_rows))
     rate_out = Fraction(c, len(rest)) if rest else Fraction(0)
 
-    if rate_in > rate_out and p_value <= SIGNIFICANT_P:
+    if rate_in > rate_out and p_value <= significant_p:
         return (
             "evidence_consistent_with",
             f"{a}/{len(early_rows)} early concessions in {zone} are high-value rounds "
             f"(map/series point or overtime), versus {c}/{len(rest)} in the rest of the "
-            f"sample, p={p_value} <= {SIGNIFICANT_P} two-sided exact -- consistent with "
+            f"sample, p={p_value} <= {significant_p} two-sided exact -- consistent with "
             "deliberate conditioning, but equally consistent with the defense simply "
             "playing worse under pressure; this test cannot tell those apart",
         )
@@ -179,15 +189,32 @@ def _test_conditioning(
     )
 
 
-def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
+def evaluate(
+    con: duckdb.DuckDBPyConnection,
+    focus_team_name: str,
+    only_game_ids: frozenset[str] | None = None,
+) -> dict:
     """Run the site-concession test for one team's Lotus defense rounds.
+
+    `only_game_ids`, when given, restricts the test to that subset of
+    games -- used by `niven.engine.exposure` to re-run this same test over
+    a growing chronological prefix of a team's own matches, asking at what
+    point the pattern would have become visible to an outside observer.
+    Omitting it (the default) tests every game, as before.
 
     Returns a payload ready for `niven.engine.canonical.seal` -- every
     number in it is an int, a str, or a Fraction-as-[numerator,
     denominator] pair, never a float.
     """
-    rows = _fetch_defense_rounds(con, focus_team_name)
+    rows = _fetch_defense_rounds(con, focus_team_name, only_game_ids)
     zones = sorted({r.zone for r in rows})
+
+    # Bonferroni across however many zones actually get a real test (clear
+    # MIN_ZONE_SAMPLE): testing each at the nominal alpha=0.05 independently
+    # means the chance that *some* zone clears it by pure chance is higher
+    # than 5%. Decided upfront, before any zone's significance is evaluated.
+    n_tests = sum(1 for zone in zones if sum(1 for r in rows if r.zone == zone) >= MIN_ZONE_SAMPLE)
+    corrected_alpha = SIGNIFICANT_P / n_tests if n_tests else SIGNIFICANT_P
 
     zone_findings: dict[str, dict] = {}
     for zone in zones:
@@ -199,19 +226,34 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
         d = len(out_zone) - c
 
         if len(in_zone) < MIN_ZONE_SAMPLE:
+            # Same key set as the full branch below, even though most of these
+            # can't be computed yet -- a caller (niven.engine.exposure included)
+            # should never have to branch on which keys happen to be present.
+            below_floor_reason = (
+                f"only {len(in_zone)} rounds with a plant in this zone, below the "
+                f"{MIN_ZONE_SAMPLE}-round floor for any exact test to mean anything"
+            )
             zone_findings[zone] = {
                 "n_rounds": len(in_zone),
                 "n_early": a,
+                "early_buy_types": None,
+                "fisher_p_value": None,
                 "h4_noise": "ABSTAIN",
-                "h4_reason": f"only {len(in_zone)} rounds with a plant in this zone, "
-                f"below the {MIN_ZONE_SAMPLE}-round floor for any exact test to mean anything",
+                "h4_reason": below_floor_reason,
+                "h2_resource_saving": "ABSTAIN",
+                "h2_reason": below_floor_reason,
+                "h1_weakness": "ABSTAIN",
+                "h1_reason": "no skill baseline independent of this team is available in this dataset",
+                "h3_conditioning": "ABSTAIN",
+                "h3_reason": below_floor_reason,
+                "defended_longer_than_baseline": None,
             }
             continue
 
         p_value = fisher_exact_two_sided(a, b, c, d)
         rate_in = Fraction(a, len(in_zone))
         rate_out = Fraction(c, len(out_zone)) if out_zone else Fraction(0)
-        significant = p_value <= SIGNIFICANT_P
+        significant = p_value <= corrected_alpha
         disproportionate_early = significant and rate_in > rate_out
         defended_longer = significant and rate_in < rate_out
 
@@ -225,8 +267,9 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
             h4_verdict = "evidence_against"
             h4_reason = (
                 f"early-concession rate in {zone} ({a}/{len(in_zone)}) is higher than the "
-                f"rest of the map ({c}/{len(out_zone)}), p={p_value} <= {SIGNIFICANT_P} "
-                "two-sided exact -- not explained by chance alone at this sample size"
+                f"rest of the map ({c}/{len(out_zone)}), p={p_value} <= {corrected_alpha} "
+                f"Bonferroni-corrected across {n_tests} zones tested, two-sided exact -- "
+                "not explained by chance alone at this sample size"
             )
             if buy_counts["full_buy"] > 0 and buy_counts["full_buy"] >= buy_counts["eco"]:
                 h2_verdict = "evidence_against"
@@ -244,7 +287,7 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
                     "from weakness or conditioning without more observations"
                 )
 
-            h3_verdict, h3_reason = _test_conditioning(rows, early_rows, zone)
+            h3_verdict, h3_reason = _test_conditioning(rows, early_rows, zone, corrected_alpha)
             defended_longer_note = None
         elif defended_longer:
             # A real, significant pattern -- just not the one H1-H4 here were built to
@@ -257,7 +300,8 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
             h4_reason = (
                 f"{zone} is held significantly *longer* than the rest of the map "
                 f"({a}/{len(in_zone)} early vs {c}/{len(out_zone)}, p={p_value} "
-                f"<= {SIGNIFICANT_P}) -- that's a real pattern, but it's the opposite "
+                f"<= {corrected_alpha} Bonferroni-corrected across {n_tests} zones tested) -- "
+                "that's a real pattern, but it's the opposite "
                 "of concession, so H1-H4 here (built for early concession) don't apply"
             )
             h2_verdict = "ABSTAIN"
@@ -273,7 +317,8 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
             h4_verdict = "ABSTAIN"
             h4_reason = (
                 f"{zone}'s early-concession rate ({a}/{len(in_zone)}) isn't distinguishable "
-                f"from the rest of the map ({c}/{len(out_zone)}) at p={p_value} -- "
+                f"from the rest of the map ({c}/{len(out_zone)}) at p={p_value} (corrected "
+                f"threshold {corrected_alpha} across {n_tests} zones tested) -- "
                 "noise remains a live explanation"
             )
             h2_verdict = "ABSTAIN"
@@ -304,5 +349,7 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
         "focus_team_name": focus_team_name,
         "early_threshold_seconds": EARLY_THRESHOLD_SECONDS,
         "total_defense_rounds_with_plant": len(rows),
+        "n_zones_tested": n_tests,
+        "bonferroni_alpha": [str(corrected_alpha.numerator), str(corrected_alpha.denominator)],
         "zones": zone_findings,
     }

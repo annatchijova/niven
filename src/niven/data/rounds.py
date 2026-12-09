@@ -41,6 +41,7 @@ class GameInfo:
     game_id: str
     map_name: str
     patch: str | None
+    started_at: str | None
     bounds_min_x: float | None
     bounds_min_y: float | None
     bounds_max_x: float | None
@@ -111,6 +112,7 @@ def _game_info(series_id: str, game: dict[str, Any]) -> GameInfo:
         game_id=game["id"],
         map_name=game.get("map", {}).get("name", ""),
         patch=(game.get("titleVersion") or {}).get("name"),
+        started_at=game.get("startedAt"),
         bounds_min_x=bmin.get("x"),
         bounds_min_y=bmin.get("y"),
         bounds_max_x=bmax.get("x"),
