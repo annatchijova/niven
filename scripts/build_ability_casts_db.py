@@ -16,26 +16,17 @@ Usage:
 
 from __future__ import annotations
 
-import os
 import sys
-from pathlib import Path
 
 from niven.data.ability_casts import extract_casts_for_series, load_roster
 from niven.data.duckstore import open_store, write_ability_casts
+from niven.data.paths import niven_db_path, stl_data_dir
 from niven.engine.zones import supported_maps
 
 
-def _data_dir() -> Path:
-    raw = os.environ.get("STL_DATA_DIR")
-    if not raw:
-        print("STL_DATA_DIR is not set.", file=sys.stderr)
-        sys.exit(1)
-    return Path(raw)
-
-
-def main() -> None:
-    data_dir = _data_dir()
-    db_path = Path(os.environ.get("NIVEN_DB_PATH", "niven.duckdb"))
+def main() -> int:
+    data_dir = stl_data_dir()
+    db_path = niven_db_path()
     con = open_store(db_path)
 
     maps = supported_maps()
@@ -58,7 +49,8 @@ def main() -> None:
         total += len(casts)
 
     print(f"Wrote {total} ability casts across {len(series_ids)} series to {db_path}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

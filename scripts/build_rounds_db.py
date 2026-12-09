@@ -29,34 +29,17 @@ catches it loudly for whoever extends extraction to another map.
 from __future__ import annotations
 
 import csv
-import os
 import sys
 from pathlib import Path
 
 from niven.data.duckstore import open_store, write_games, write_rounds
+from niven.data.paths import niven_db_path, stl_data_dir
 from niven.data.rounds import extract_games_and_rounds
 
 FOCUS_TEAM_NAMES = {
     "cloud9": ["Cloud9", "Cloud9 GC"],
     "leviatan": ["Leviatan"],
 }
-
-
-def _data_dir() -> Path:
-    raw = os.environ.get("STL_DATA_DIR")
-    if not raw:
-        print(
-            "STL_DATA_DIR is not set. Point it at the GRID starter clone, e.g.\n"
-            "  STL_DATA_DIR=/home/you/hackathon-data/stl-hackathon-2026-grid-starter"
-            " python scripts/build_rounds_db.py",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-    path = Path(raw)
-    if not (path / "README.md").exists():
-        print(f"{path} doesn't look like the GRID starter repo (no README.md).", file=sys.stderr)
-        sys.exit(1)
-    return path
 
 
 def _resolve_focus_team_ids(data_dir: Path) -> dict[str, str]:
@@ -106,8 +89,15 @@ def _verify_against_csv(
     return problems
 
 
-def main() -> None:
-    data_dir = _data_dir()
+def main() -> int:
+    """Build the rounds/games tables. Returns 0 if clean, 1 if any verification failed.
+
+    A non-zero return is not automatically fatal to a caller: see
+    `scripts/build_db.py`, which still runs the ability-casts step
+    afterward, because today's two known-limitation mismatches (documented
+    above) don't block it -- it only needs the tables to exist.
+    """
+    data_dir = stl_data_dir()
     team_ids_by_name = _resolve_focus_team_ids(data_dir)
     print("Resolved team IDs:", team_ids_by_name)
     all_focus_ids = set(team_ids_by_name.values())
@@ -115,7 +105,7 @@ def main() -> None:
     series_index = _series_for_teams(data_dir, all_focus_ids)
     print(f"{len(series_index)} series involve the focus teams.")
 
-    db_path = Path(os.environ.get("NIVEN_DB_PATH", "niven.duckdb"))
+    db_path = niven_db_path()
     con = open_store(db_path)
 
     total_rounds = 0
@@ -148,10 +138,10 @@ def main() -> None:
         print(f"\n{len(total_problems)} verification problems against meta/games.csv:")
         for p in total_problems:
             print(" -", p)
-        sys.exit(1)
-    else:
-        print("All per-game round counts match meta/games.csv exactly. No ABSTAIN here needed.")
+        return 1
+    print("All per-game round counts match meta/games.csv exactly. No ABSTAIN here needed.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
