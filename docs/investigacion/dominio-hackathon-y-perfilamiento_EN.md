@@ -326,6 +326,15 @@ The GRID starter (`stl-hackathon-2026-grid-starter`) was cloned outside the NIVE
 
 **What stays the same:** the `.gitignore` and the CI check keeping any `.jsonl.zst` out of the repo tree (§1.5) are still needed exactly as planned; this only changes one component's difficulty, not the license rule.
 
+### 9.2 Pooling across patches: what was checked and what wasn't (2026-12-09)
+
+This same document warns in §3.5 that "aggregating across patches can produce false patterns, because the game changed" -- and until this session, every NIVEN engine pooled rounds from **14 to 15 distinct patches** per map (`10.00` to `13.05` on Lotus, `10.03` to `13.04` on Haven), each with 1 to 12 maps, too fragmented to re-run any test per patch with real power. Rather than ignore the warning or re-test something with no power, two concrete assumptions were checked against real data:
+
+- **Map geometry.** Lotus's zone boundaries (`niven.engine.zones`) were derived from 595 real plants without filtering by patch. Comparing the plant-position range in early patches (`10.00`-`10.11`, n=194) against late ones (`13.00`-`13.05`, n=118): minimum and maximum **identical** in both groups. Lotus's physical geometry didn't change across this range -- pooling for zone classification is safe, not assumed.
+- **Round duration / the "early" threshold.** Comparing median and max plant time between the same two patch groups: median 49.97s (early) vs 45.97s (late), max 98.65s vs 96.65s. No evidence the round timer changed across this range; the median difference is consistent with sample noise, not a different game rule.
+
+**What this does NOT verify:** whether the tactical meta (which agents get played, which sites a patch's balance favors) shifted across these patches. That's a different question -- strategy, not geometry or rules -- and can't be answered without per-patch power, which this sample doesn't have. NIVEN's findings about "which zone a team favors" could be blending behavior from different metas; left as a known limitation, not something resolved.
+
 ---
 
 ## 10. KNOWN_LIMITATIONS

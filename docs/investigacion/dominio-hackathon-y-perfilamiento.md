@@ -326,6 +326,15 @@ El *starter* de GRID (`stl-hackathon-2026-grid-starter`) se clonó fuera del rep
 
 **Qué queda igual:** el `.gitignore` y la prueba de CI que impidan que un `.jsonl.zst` entre al árbol del repo (§1.5) siguen siendo necesarios tal como estaban planteados; esto solo cambia la dificultad de un componente, no la regla de licencia.
 
+### 9.2 Pooling entre parches: qué se verificó y qué no (2026-12-09)
+
+Este mismo documento advierte en §3.5 que "agregar entre parches puede producir patrones falsos, porque el juego cambió" — y hasta esta sesión, todos los motores de NIVEN poolean rondas de **14 a 15 parches distintos** por mapa (de `10.00` a `13.05` en Lotus, `10.03` a `13.04` en Haven), cada uno con 1 a 12 mapas, demasiado fragmentado para re-correr cada test por parche con potencia. En vez de ignorar la advertencia o re-testear algo sin potencia, se verificaron dos supuestos concretos contra los datos reales:
+
+- **Geometría del mapa.** Los límites de zona de Lotus (`niven.engine.zones`) se derivaron de 595 *plants* reales sin filtrar por parche. Comparando el rango de posiciones de *plant* en parches tempranos (`10.00`-`10.11`, n=194) contra tardíos (`13.00`-`13.05`, n=118): mínimo y máximo **idénticos** en los dos grupos. La geometría física de Lotus no cambió en este rango — poolear para la clasificación de zona es seguro, no una suposición.
+- **Duración de ronda / umbral de "temprano".** Comparando el tiempo mediana y máximo de *plant* entre los mismos dos grupos de parches: mediana 49.97s (temprano) vs 45.97s (tardío), máximo 98.65s vs 96.65s. Sin evidencia de que el temporizador de ronda haya cambiado en este rango; la diferencia de medianas es consistente con ruido de muestra, no con una regla de juego distinta.
+
+**Lo que esto NO verifica:** si el *meta* táctico (qué agentes se juegan, qué sitios se favorecen por el balance del parche) cambió entre estos parches. Eso es una pregunta distinta — de estrategia, no de geometría o reglas — y no se puede responder sin potencia por parche, que esta muestra no tiene. Los hallazgos de NIVEN sobre "qué zona favorece un equipo" podrían estar mezclando comportamiento de metas distintos; queda como límite conocido, no como algo resuelto.
+
 ---
 
 ## 10. KNOWN_LIMITATIONS

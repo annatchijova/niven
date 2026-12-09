@@ -13,6 +13,14 @@ with two gaps over 3000 units wide) -- checked against real plant data
 for both maps before writing either map's boundaries, not inferred from
 one map to the other.
 
+Every engine pools rounds across ~14-15 patches per map (too fragmented,
+1-12 games each, to re-test per patch with any power). Checked rather
+than assumed: Lotus's plant-position range is identical between the
+earliest and latest patches in this dataset, so these boundaries are not
+an artifact of pooling across a map geometry that changed -- see
+`docs/investigacion/dominio-hackathon-y-perfilamiento.md` §9.2 for the
+numbers and for what this check does *not* cover (tactical meta drift).
+
     Lotus (axis y, from 595 real plants):
         cluster "south": y in [-5455.33, -4067.05]
         gap:                   -4067.05 .. -473.81   (width 3593.24)
