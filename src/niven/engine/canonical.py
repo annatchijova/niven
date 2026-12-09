@@ -11,6 +11,22 @@ No `float` is accepted anywhere in a sealed payload -- only `int`, `str`,
 `bool`, `None`, `fractions.Fraction`, lists, and dicts with string keys. A
 `Fraction` is encoded as its exact numerator/denominator pair, never as a
 decimal approximation.
+
+The float boundary is explicit. Provider data legitimately arrives as
+floats (`plant_x`, `plant_y`, Operator positions): those are geometric
+observations, allowed only upstream of classification. Engines must turn
+them into discrete values (a zone label, a bool, an int count, a Fraction)
+before building a verdict:
+
+    provider float  -> allowed as a geometric observation
+        | classification (e.g. `niven.engine.zones.zone_for`)
+    sealed verdict  -> float forbidden, at any nesting depth
+
+This module is the enforcement point: a raw coordinate that leaks into a
+verdict -- top-level or nested in a dict/list/tuple, including a `float`
+subclass -- raises `NonCanonicalValueError` at `seal()` time instead of
+being hashed. It cannot see a float already formatted into a `str` (e.g.
+inside a reason sentence); that stays the engine's responsibility.
 """
 
 from __future__ import annotations

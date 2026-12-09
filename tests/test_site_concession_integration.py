@@ -10,13 +10,18 @@ staying exercised only by chance against whatever the real dataset shows.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import duckdb
+import pytest
 
 from niven.data.duckstore import _SCHEMA, write_games, write_rounds
 from niven.data.rounds import GameInfo, RoundRecord
-from niven.engine.canonical import seal
+from niven.engine.canonical import NonCanonicalValueError, seal
 from niven.engine.site_concession import evaluate
 
 _SOUTH_Y = -5000.0  # inside the "south" zone (see niven.engine.zones)
@@ -82,8 +87,7 @@ def _build_db(con: duckdb.DuckDBPyConnection, rounds: list[RoundRecord]) -> None
     write_rounds(con, rounds)
 
 
-def test_defended_longer_surfaces_instead_of_collapsing_to_an_uninformative_abstain():
-    """South held well past the early threshold; north conceded fast and often."""
+def _full_rounds() -> list[RoundRecord]:
     rounds = []
     # South: 15 rounds, all late plants (90s, well above the 54s threshold).
     for n in range(1, 16):
@@ -91,12 +95,33 @@ def test_defended_longer_surfaces_instead_of_collapsing_to_an_uninformative_abst
     # North: 15 rounds, all early plants (20s).
     for n in range(16, 31):
         rounds.append(_round("g1", n, _NORTH_Y, time_to_plant=20.0, loadout_value=16000))
+    return rounds
 
+
+def _evaluate(rounds: list[RoundRecord]) -> dict:
     con = duckdb.connect(":memory:")
-    con.execute(_SCHEMA)
-    _build_db(con, rounds)
+    try:
+        con.execute(_SCHEMA)
+        _build_db(con, rounds)
+        return evaluate(con, "TestTeam")
+    finally:
+        con.close()
 
-    verdict = evaluate(con, "TestTeam")
+
+def _contains_float(value) -> bool:
+    if isinstance(value, float):
+        return True
+    if isinstance(value, dict):
+        return any(_contains_float(key) or _contains_float(item) for key, item in value.items())
+    if isinstance(value, (list, tuple)):
+        return any(_contains_float(item) for item in value)
+    return False
+
+
+def test_defended_longer_surfaces_instead_of_collapsing_to_an_uninformative_abstain():
+    """South held well past the early threshold; north conceded fast and often."""
+    rounds = _full_rounds()
+    verdict = _evaluate(rounds)
 
     south = verdict["zones"]["south"]
     north = verdict["zones"]["north"]
@@ -109,8 +134,54 @@ def test_defended_longer_surfaces_instead_of_collapsing_to_an_uninformative_abst
     assert north["h4_noise"] == "evidence_against"
     assert north["defended_longer_than_baseline"] is None
 
-    # Still fully deterministic end to end.
-    assert seal(verdict) == seal(verdict)
+    # Inserting the same observations in reverse order must preserve the seal.
+    assert seal(_evaluate(list(reversed(rounds)))) == seal(verdict)
+
+
+def test_seal_reproduces_across_fresh_processes_and_hash_seeds():
+    expected_digest = seal(_evaluate(_full_rounds()))["sha256"]
+    project_root = Path(__file__).resolve().parents[1]
+    test_directory = Path(__file__).resolve().parent
+    python_paths = [
+        str(project_root / "src"),
+        str(test_directory),
+        *(path for path in sys.path if path),
+    ]
+    base_env = os.environ.copy()
+    base_env["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(python_paths))
+    child_script = """
+from test_site_concession_integration import _evaluate, _full_rounds
+from niven.engine.canonical import seal
+
+print(seal(_evaluate(_full_rounds()))["sha256"])
+"""
+
+    digests = []
+    for seed in ("0", "1", "4242"):
+        child_env = base_env.copy()
+        child_env["PYTHONHASHSEED"] = seed
+        result = subprocess.run(
+            [sys.executable, "-c", child_script],
+            check=True,
+            capture_output=True,
+            cwd=project_root,
+            env=child_env,
+            text=True,
+            timeout=60,
+        )
+        digests.append(result.stdout.strip())
+
+    assert digests == [expected_digest] * 3
+
+
+def test_float_coordinates_are_classified_before_the_verdict_is_sealed():
+    verdict = _evaluate(_full_rounds())
+
+    assert not _contains_float(verdict)
+
+    verdict["zones"]["south"]["plant_y"] = _SOUTH_Y
+    with pytest.raises(NonCanonicalValueError, match="bare float"):
+        seal(verdict)
 
 
 def test_small_sample_zone_abstains_without_crashing():
