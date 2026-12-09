@@ -71,7 +71,7 @@ def build_prompt(verdict: dict, seal: dict, language: str = "es") -> str:
     verdict_json = json.dumps(verdict, indent=2, ensure_ascii=False, sort_keys=True)
 
     decimals = p_value_annotations(verdict)
-    decimal_lines = "".join(f"- zone {zone}: p ≈ {value}\n" for zone, value in sorted(decimals.items()))
+    decimal_lines = "".join(f"- {key}: p ≈ {value}\n" for key, value in sorted(decimals.items()))
     decimal_block = f"{_DECIMAL_HEADER[language]}{decimal_lines}" if decimals else ""
 
     return (

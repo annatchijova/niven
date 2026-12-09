@@ -44,7 +44,24 @@ class NullNarrator:
 
     _P_APPROX = {"es": " (p ≈ {value}, lectura cosmetica)", "en": " (p ≈ {value}, cosmetic reading)"}
 
+    _REPETITION_HIT = {
+        "es": "Partida {game_id}: {n_rounds} plants, {observed_runs} rachas{p_approx} -- {reason}",
+        "en": "Game {game_id}: {n_rounds} plants, {observed_runs} runs{p_approx} -- {reason}",
+    }
+    _REPETITION_SUMMARY = {
+        "es": "{n_abstain} de {n_total} partidas: ABSTAIN (sin racha distinguible del azar).",
+        "en": "{n_abstain} of {n_total} games: ABSTAIN (no streak distinguishable from chance).",
+    }
+
     def narrate(self, verdict: dict, seal: dict, language: str = "es") -> str:
+        question = verdict.get("question")
+        if question == "site_concession":
+            return self._narrate_site_concession(verdict, language)
+        if question == "zone_repetition":
+            return self._narrate_zone_repetition(verdict, language)
+        raise ValueError(f"NullNarrator doesn't know how to render question {question!r}")
+
+    def _narrate_site_concession(self, verdict: dict, language: str) -> str:
         template = self._ZONE_TEMPLATES[language]
         decimals = p_value_annotations(verdict)
         lines = []
@@ -64,6 +81,36 @@ class NullNarrator:
                     h3_reason=finding["h3_reason"],
                 )
             )
+        return "\n".join(lines)
+
+    def _narrate_zone_repetition(self, verdict: dict, language: str) -> str:
+        # Every ABSTAIN game says essentially the same thing, so they're
+        # collapsed into one count rather than one identical line each --
+        # a fixed aggregation rule applied uniformly, not a per-request
+        # editorial choice about which ABSTAINs matter more than others.
+        decimals = p_value_annotations(verdict)
+        hits = {
+            gid: g for gid, g in verdict["games"].items() if g["verdict"] != "ABSTAIN"
+        }
+        lines = []
+        for game_id, finding in sorted(hits.items()):
+            p_approx = (
+                self._P_APPROX[language].format(value=decimals[game_id])
+                if game_id in decimals
+                else ""
+            )
+            lines.append(
+                self._REPETITION_HIT[language].format(
+                    game_id=game_id,
+                    n_rounds=finding["n_rounds"],
+                    observed_runs=finding["observed_runs"],
+                    p_approx=p_approx,
+                    reason=finding["reason"],
+                )
+            )
+        n_total = verdict["n_games_tested"]
+        n_abstain = n_total - len(hits)
+        lines.append(self._REPETITION_SUMMARY[language].format(n_abstain=n_abstain, n_total=n_total))
         return "\n".join(lines)
 
 

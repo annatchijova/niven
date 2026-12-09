@@ -48,6 +48,30 @@ def count_runs(seq: tuple[str, ...]) -> int:
     return runs
 
 
+def longest_run(seq: tuple[str, ...]) -> tuple[str, int]:
+    """(label, length) of the longest block of consecutive identical labels.
+
+    A tie is broken by whichever block appears first -- documented, not
+    hidden, since "the longest streak" is otherwise ambiguous when two
+    zones tie. Exists mainly so this number is an explicit, sealed field
+    rather than something a narrator has to count off the raw `sequence`
+    itself -- which is exactly the count a weak local model got wrong in
+    this project's own session (see `niven.narrator.fidelity`).
+    """
+    if not seq:
+        return "", 0
+    best_label, best_len = seq[0], 1
+    current_label, current_len = seq[0], 1
+    for label in seq[1:]:
+        if label == current_label:
+            current_len += 1
+        else:
+            current_label, current_len = label, 1
+        if current_len > best_len:
+            best_label, best_len = current_label, current_len
+    return best_label, best_len
+
+
 def _multinomial_coefficient(counts: Counter) -> int:
     n = sum(counts.values())
     denom = 1
@@ -152,18 +176,22 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str) -> dict:
 
         observed_runs = count_runs(seq)
         if p_value <= SIGNIFICANT_P:
+            streak_zone, streak_len = longest_run(seq)
             games[game_id] = {
                 "sequence": list(seq),
                 "n_rounds": len(seq),
                 "observed_runs": observed_runs,
+                "longest_streak_zone": streak_zone,
+                "longest_streak": streak_len,
                 "p_value": [str(p_value.numerator), str(p_value.denominator)],
                 "verdict": "evidence_of_clustering",
                 "reason": f"{observed_runs} runs across {len(seq)} plants is clustered beyond "
                 f"chance (p={p_value} <= {SIGNIFICANT_P} exact, against every distinct "
                 "arrangement of this game's own zone counts) -- the same zone repeats in a row "
-                "more than an exchangeable order would produce. This says nothing about why: "
-                "weakness, resource-saving, conditioning, and noise concentrated in one map are "
-                "all still open.",
+                "more than an exchangeable order would produce. The longest streak is "
+                f"{streak_len} consecutive plants in zone {streak_zone}. This says nothing "
+                "about why: weakness, resource-saving, conditioning, and noise concentrated in "
+                "one map are all still open.",
             }
         else:
             games[game_id] = {

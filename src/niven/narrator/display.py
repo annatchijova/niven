@@ -25,11 +25,25 @@ def decimal_reading(numerator: str, denominator: str, digits: int = 4) -> str:
     return f"{float(value):.{digits}f}"
 
 
+_GROUPED_FIELDS = (
+    ("zones", "fisher_p_value"),  # niven.engine.site_concession
+    ("games", "p_value"),  # niven.engine.zone_repetition
+)
+
+
 def p_value_annotations(verdict: dict) -> dict[str, str]:
-    """zone -> decimal reading of that zone's fisher_p_value, where present."""
-    annotations = {}
-    for zone, finding in verdict.get("zones", {}).items():
-        pair = finding.get("fisher_p_value")
-        if pair is not None:
-            annotations[zone] = decimal_reading(pair[0], pair[1])
+    """group key (zone name, or game id) -> decimal reading of its exact p-value.
+
+    Different hypothesis engines group their per-unit findings under
+    different keys ("zones" for site_concession, "games" for
+    zone_repetition) and name the field itself differently
+    ("fisher_p_value" vs "p_value") -- both are walked here so the narrator
+    doesn't need one annotation function per question type.
+    """
+    annotations: dict[str, str] = {}
+    for group_key, field_name in _GROUPED_FIELDS:
+        for unit_id, finding in verdict.get(group_key, {}).items():
+            pair = finding.get(field_name)
+            if pair is not None:
+                annotations[unit_id] = decimal_reading(pair[0], pair[1])
     return annotations
