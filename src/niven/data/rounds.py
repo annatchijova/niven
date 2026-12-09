@@ -71,6 +71,17 @@ class RoundRecord:
     opponent_loadout_value: int | None
     opponent_net_worth: int | None
 
+    focus_operator_holder_id: str | None
+    focus_operator_x: float | None
+    focus_operator_y: float | None
+    """Position of whichever focus-team player is holding (equipped) an Operator,
+    captured at the same freezetime-end moment as the economy snapshot. `None`
+    when nobody on the focus team bought/equipped one this round. If more than
+    one player somehow equips one in the same snapshot, the first one found in
+    team order is kept -- not observed in practice, but documented rather than
+    silently arbitrary.
+    """
+
     plant_player_id: str | None
     plant_x: float | None
     plant_y: float | None
@@ -90,6 +101,9 @@ class RoundRecord:
 class _GameAccumulator:
     info: GameInfo | None = None
     pending_economy: dict[str, dict[str, Any]] = field(default_factory=dict)
+    pending_operator: dict[str, tuple[str, float | None, float | None] | None] = field(
+        default_factory=dict
+    )
     pending_plant: tuple[str, float | None, float | None, str] | None = None
     freezetime_end_at: str | None = None
     round_counter: int = 0
@@ -101,6 +115,16 @@ def _team_economy(team: dict[str, Any]) -> dict[str, Any]:
         "loadoutValue": team.get("loadoutValue"),
         "netWorth": team.get("netWorth"),
     }
+
+
+def _operator_holder(team: dict[str, Any]) -> tuple[str, float | None, float | None] | None:
+    """The first player on `team` with an equipped "operator" inventory item."""
+    for player in team.get("players", []):
+        for item in player.get("inventory", {}).get("items", []):
+            if item.get("id") == "operator" and item.get("equipped"):
+                position = player.get("position") or {}
+                return player["id"], position.get("x"), position.get("y")
+    return None
 
 
 def _game_info(series_id: str, game: dict[str, Any]) -> GameInfo:
@@ -170,6 +194,7 @@ def extract_games_and_rounds(
 
         if event_type == "round-ended-freezetime":
             acc.pending_economy = {team["id"]: _team_economy(team) for team in game["teams"]}
+            acc.pending_operator = {team["id"]: _operator_holder(team) for team in game["teams"]}
             acc.freezetime_end_at = event["_occurredAt"]
 
         elif event_type == "player-completed-plantBomb":
@@ -212,6 +237,8 @@ def extract_games_and_rounds(
 
             focus_econ = acc.pending_economy.get(focus_id, {})
             opponent_econ = acc.pending_economy.get(opponent_id, {})
+            focus_operator = acc.pending_operator.get(focus_id)
+            op_holder_id, op_x, op_y = focus_operator if focus_operator else (None, None, None)
 
             plant_player_id = plant_x = plant_y = plant_time = None
             if acc.pending_plant is not None:
@@ -237,6 +264,9 @@ def extract_games_and_rounds(
                     opponent_money=opponent_econ.get("money"),
                     opponent_loadout_value=opponent_econ.get("loadoutValue"),
                     opponent_net_worth=opponent_econ.get("netWorth"),
+                    focus_operator_holder_id=op_holder_id,
+                    focus_operator_x=op_x,
+                    focus_operator_y=op_y,
                     plant_player_id=plant_player_id,
                     plant_x=plant_x,
                     plant_y=plant_y,

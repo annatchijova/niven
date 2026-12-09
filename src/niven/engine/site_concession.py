@@ -80,7 +80,7 @@ def _parse(ts: str) -> datetime:
     return datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
-def _buy_type(loadout_value: int | None) -> str:
+def buy_type(loadout_value: int | None) -> str:
     if loadout_value is None:
         return "unknown"
     if loadout_value >= FULL_BUY_MIN:
@@ -129,7 +129,7 @@ def _fetch_defense_rounds(
             ZoneRow(
                 zone=lotus_zone(plant_y),
                 early=time_to_plant < EARLY_THRESHOLD_SECONDS,
-                buy_type=_buy_type(loadout_value),
+                buy_type=buy_type(loadout_value),
                 is_high_value=round_number in high_value_by_game[game_id],
             )
         )

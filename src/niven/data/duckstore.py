@@ -45,6 +45,9 @@ CREATE TABLE IF NOT EXISTS rounds (
     opponent_money          INTEGER,
     opponent_loadout_value  INTEGER,
     opponent_net_worth      INTEGER,
+    focus_operator_holder_id VARCHAR,
+    focus_operator_x        DOUBLE,
+    focus_operator_y        DOUBLE,
     plant_player_id         VARCHAR,
     plant_x                 DOUBLE,
     plant_y                 DOUBLE,
@@ -89,7 +92,7 @@ def write_rounds(con: duckdb.DuckDBPyConnection, rounds: list[RoundRecord]) -> N
         return
     con.executemany(
         "INSERT OR REPLACE INTO rounds VALUES"
-        " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             (
                 r.series_id,
@@ -110,6 +113,9 @@ def write_rounds(con: duckdb.DuckDBPyConnection, rounds: list[RoundRecord]) -> N
                 r.opponent_money,
                 r.opponent_loadout_value,
                 r.opponent_net_worth,
+                r.focus_operator_holder_id,
+                r.focus_operator_x,
+                r.focus_operator_y,
                 r.plant_player_id,
                 r.plant_x,
                 r.plant_y,
