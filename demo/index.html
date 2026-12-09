@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIVEN Dossier</title>
+<style>
+:root{
+  --bg:#f0ece2; --surface:#ffffff; --surface-2:#e8e2d2; --ink:#201c15; --ink-dim:#5b5547;
+  --rule:#d8d0ba; --accent:#9c6a2e; --accent-ink:#fff8ec; --teal:#2f6b67; --danger:#a73d31;
+  --mono-ink:#2a2510;
+  font-size:16px;
+}
+:root[data-theme="dark"]{
+  --bg:#15161a; --surface:#1d1f24; --surface-2:#23262c; --ink:#ece8da; --ink-dim:#9a9484;
+  --rule:#33363d; --accent:#d9a159; --accent-ink:#17110a; --teal:#5fb0ab; --danger:#e07263;
+  --mono-ink:#e3dcc4;
+}
+
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15161a; --surface:#1d1f24; --surface-2:#23262c; --ink:#ece8da; --ink-dim:#9a9484;
+    --rule:#33363d; --accent:#d9a159; --accent-ink:#17110a; --teal:#5fb0ab; --danger:#e07263;
+    --mono-ink:#e3dcc4;
+  }
+}
+
+*{box-sizing:border-box;}
+html{color-scheme:light dark;}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Source Serif 4", Georgia, "Times New Roman", serif;
+  line-height:1.55;
+}
+img{max-width:100%;}
+[hidden]{display:none!important;}
+.wrap{max-width:920px; margin:0 auto; padding:0 24px 96px;}
+
+h1,h2,h3,.disp{
+  font-family:"Big Shoulders Display", "Arial Narrow", sans-serif;
+  font-weight:700; text-transform:uppercase; letter-spacing:0.01em;
+  text-wrap:balance; color:var(--ink); margin:0;
+}
+.mono{font-family:"JetBrains Mono","SF Mono",Consolas,monospace; color:var(--mono-ink);}
+.label{
+  font-family:"JetBrains Mono",monospace; font-size:11px; letter-spacing:0.12em;
+  text-transform:uppercase; color:var(--ink-dim);
+}
+
+/* ---------- Header / hero ---------- */
+header.hero{
+  padding:56px 0 40px; border-bottom:3px double var(--rule);
+  display:flex; flex-direction:column; gap:18px;
+}
+.stamp-row{display:flex; align-items:center; gap:16px; flex-wrap:wrap;}
+.stamp{
+  display:inline-flex; align-items:center; gap:8px;
+  border:1.5px solid var(--accent); color:var(--accent);
+  padding:5px 12px; border-radius:3px;
+  font-family:"JetBrains Mono",monospace; font-size:12px; letter-spacing:0.08em;
+  text-transform:uppercase;
+}
+h1.title{font-size:clamp(40px,7vw,64px); line-height:0.98;}
+.subtitle{
+  font-family:"Source Serif 4",serif; font-style:italic; color:var(--ink-dim);
+  font-size:19px; max-width:62ch;
+}
+.hash-strip{
+  margin-top:8px; padding:14px 16px; background:var(--surface-2); border-radius:4px;
+  display:flex; flex-direction:column; gap:4px; border-left:3px solid var(--accent);
+}
+.hash-strip .mono{font-size:12.5px; word-break:break-all;}
+
+/* ---------- Section scaffolding ---------- */
+section{padding:48px 0; border-bottom:1px solid var(--rule);}
+section:last-of-type{border-bottom:none;}
+.section-head{display:flex; align-items:baseline; gap:14px; margin-bottom:6px;}
+.section-num{font-family:"JetBrains Mono",monospace; color:var(--accent); font-size:14px;}
+h2.section-title{font-size:clamp(26px,4vw,36px);}
+.section-dek{color:var(--ink-dim); max-width:68ch; margin:10px 0 28px; font-size:16.5px;}
+
+/* ---------- Finding card ---------- */
+.card{
+  background:var(--surface); border:1px solid var(--rule); border-radius:6px;
+  padding:22px 24px; display:flex; flex-direction:column; gap:12px;
+}
+.card + .card{margin-top:14px;}
+.card-top{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;}
+.verdict-pill{
+  font-family:"JetBrains Mono",monospace; font-size:11.5px; letter-spacing:0.06em;
+  text-transform:uppercase; padding:4px 10px; border-radius:999px; white-space:nowrap;
+}
+.pill-abstain{background:color-mix(in srgb, var(--teal) 18%, transparent); color:var(--teal); border:1px solid var(--teal);}
+.pill-finding{background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); border:1px solid var(--accent);}
+.pill-danger{background:color-mix(in srgb, var(--danger) 18%, transparent); color:var(--danger); border:1px solid var(--danger);}
+
+.stat-row{display:flex; gap:28px; flex-wrap:wrap; margin:4px 0;}
+.stat{display:flex; flex-direction:column; gap:2px;}
+.stat .num{font-family:"JetBrains Mono",monospace; font-size:22px; font-variant-numeric:tabular-nums; color:var(--ink);}
+.stat .cap{font-size:11.5px; color:var(--ink-dim); text-transform:uppercase; letter-spacing:0.05em;}
+
+.bar-compare{display:flex; flex-direction:column; gap:8px; margin:6px 0;}
+.bar-row{display:grid; grid-template-columns:120px 1fr 60px; align-items:center; gap:10px;}
+.bar-row .bar-label{font-size:12.5px; color:var(--ink-dim); font-family:"JetBrains Mono",monospace;}
+.bar-track{height:14px; background:var(--surface-2); border-radius:3px; overflow:hidden;}
+.bar-fill{height:100%; border-radius:3px;}
+.bar-row .bar-pct{font-family:"JetBrains Mono",monospace; font-size:13px; text-align:right; font-variant-numeric:tabular-nums;}
+
+.finding-text{font-size:16px; color:var(--ink);}
+.finding-text b{color:var(--accent); font-weight:700;}
+.p-exact{
+  font-size:11px; color:var(--ink-dim); word-break:break-all; max-height:2.6em; overflow:hidden;
+  text-overflow:ellipsis;
+}
+details.p-exact-wrap summary{font-size:11.5px; color:var(--ink-dim); cursor:pointer; font-family:"JetBrains Mono",monospace;}
+details.p-exact-wrap[open] summary{color:var(--accent);}
+
+/* ---------- Sequence chips (zone-repetition) ---------- */
+.seq{display:flex; gap:4px; flex-wrap:wrap; margin:10px 0;}
+.chip{
+  font-family:"JetBrains Mono",monospace; font-size:12px; padding:4px 8px; border-radius:3px;
+  background:var(--surface-2); color:var(--ink-dim); border:1px solid var(--rule);
+}
+.chip.streak{background:color-mix(in srgb, var(--accent) 24%, transparent); color:var(--accent); border-color:var(--accent); font-weight:700;}
+
+/* ---------- Narrator exhibit ---------- */
+.exhibit{display:grid; grid-template-columns:1fr; gap:14px;}
+@media(min-width:720px){.exhibit{grid-template-columns:1fr 1fr;}}
+.exhibit .panel{
+  background:var(--surface-2); border-radius:6px; padding:16px 18px; border:1px solid var(--rule);
+  display:flex; flex-direction:column; gap:8px;
+}
+.exhibit .panel.bad{border-color:var(--danger);}
+.exhibit .panel.good{border-color:var(--teal);}
+.exhibit blockquote{margin:0; font-style:italic; font-size:14.5px; color:var(--ink);}
+.exhibit .tag{font-family:"JetBrains Mono",monospace; font-size:11px; text-transform:uppercase; letter-spacing:0.08em;}
+.tag.bad{color:var(--danger);} .tag.good{color:var(--teal);}
+.strike{color:var(--danger); text-decoration:line-through;}
+.fix{color:var(--teal); font-weight:700;}
+
+/* ---------- Operator tiles ---------- */
+.tiles{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px;}
+.tile{background:var(--surface); border:1px solid var(--rule); border-radius:6px; padding:16px;}
+.tile .team{font-family:"JetBrains Mono",monospace; font-size:12px; color:var(--ink-dim); text-transform:uppercase;}
+.tile .rate{font-size:28px; font-family:"JetBrains Mono",monospace; margin:6px 0 2px; color:var(--ink);}
+.tile .sub{font-size:12px; color:var(--ink-dim);}
+.tile .clean{color:var(--teal); font-family:"JetBrains Mono",monospace; font-size:11.5px; margin-top:6px;}
+
+footer{padding:40px 0 0; color:var(--ink-dim); font-size:13px;}
+footer .stack{display:flex; gap:18px; flex-wrap:wrap; margin-top:10px;}
+footer .stack span{font-family:"JetBrains Mono",monospace; font-size:11.5px; border:1px solid var(--rule); padding:3px 9px; border-radius:3px;}
+a{color:var(--accent);}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="stamp-row">
+      <span class="stamp">🔏 sealed verdict</span>
+      <span class="label">VALORANT · Cloud9 / Cloud9 GC / Leviatán · Lotus + Haven</span>
+    </div>
+    <h1 class="title">Niven<br>Dossier</h1>
+    <p class="subtitle">A coach sees a rival give up the same site, round after round. Weakness, resource-saving,
+      conditioning, or noise with five rounds of sample — the usual scouting tool can't tell you which, or admit
+      when it can't. This is five real findings from NIVEN's own sealed evidence, including the one it had to
+      retract.</p>
+    <div class="hash-strip">
+      <span class="label">sha256 — cloud9 · lotus · site concession, sealed before any narration</span>
+      <span class="mono">5cba8f5ee44629d8d76b70043f1a8a7139a8a3fba84247441d77ce2275271d21</span>
+    </div>
+  </header>
+
+  <section id="intelligence">
+    <div class="section-head"><span class="section-num">01</span><h2 class="section-title">Intelligence</h2></div>
+    <p class="section-dek">What can we infer about a rival from their own public matches? Leviatán's smoke
+      placement (Omen's <span class="mono">dark-cover</span>, the single most-cast ability in this dataset) on
+      Lotus defense, tested against the field — every other team in the same 55 series, not an assumed baseline.</p>
+
+    <div class="card">
+      <div class="card-top">
+        <div>
+          <div class="label">zone "north"</div>
+          <div class="finding-text">Favored well past the field's own rate.</div>
+        </div>
+        <span class="verdict-pill pill-finding">favored_vs_field</span>
+      </div>
+      <div class="bar-compare">
+        <div class="bar-row">
+          <span class="bar-label">LEVIATÁN</span>
+          <div class="bar-track"><div class="bar-fill" style="width:49.7%; background:var(--accent);"></div></div>
+          <span class="bar-pct">49.7%</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label">FIELD</span>
+          <div class="bar-track"><div class="bar-fill" style="width:38.1%; background:var(--ink-dim);"></div></div>
+          <span class="bar-pct">38.1%</span>
+        </div>
+      </div>
+      <div class="stat-row">
+        <div class="stat"><span class="num">251 / 505</span><span class="cap">own casts in zone</span></div>
+        <div class="stat"><span class="num">551 / 1447</span><span class="cap">field casts in zone</span></div>
+        <div class="stat"><span class="num">1 / 60</span><span class="cap">corrected α, 3 zones tested</span></div>
+      </div>
+      <details class="p-exact-wrap"><summary>exact p-value (the number actually sealed)</summary>
+        <div class="p-exact mono">13961039749927127734755188509631701774609853864750484362614218950967383139798500724413117281351777441895586183644261043822622555426218530530242413989413057833743166207276874311433823321753530072826868103051684078074682784821661794753804941951753698664086524065559229789040284219307918223563251996312278013577971760747210625626 / 2309711035612057627819281829036890955600892558853933693435023383327761970356731097243210382811112010346830109303562365045238578502314009516306341223365625873575975025749284975493141892134634272511851355240500401543834845243973301035671465293573895929371477342359342214139319673054370742682842735334376210330614964649500848187478067</div>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="card-top">
+        <div><div class="label">zone "south"</div><div class="finding-text">Avoided, well below the field's rate.</div></div>
+        <span class="verdict-pill pill-finding">avoided_vs_field</span>
+      </div>
+      <div class="bar-compare">
+        <div class="bar-row"><span class="bar-label">LEVIATÁN</span><div class="bar-track"><div class="bar-fill" style="width:21.0%; background:var(--accent);"></div></div><span class="bar-pct">21.0%</span></div>
+        <div class="bar-row"><span class="bar-label">FIELD</span><div class="bar-track"><div class="bar-fill" style="width:33.0%; background:var(--ink-dim);"></div></div><span class="bar-pct">33.0%</span></div>
+      </div>
+      <div class="stat-row">
+        <div class="stat"><span class="num">106 / 505</span><span class="cap">own casts in zone</span></div>
+        <div class="stat"><span class="num">477 / 1447</span><span class="cap">field casts in zone</span></div>
+      </div>
+    </div>
+    <p class="section-dek" style="margin-top:18px;">Mid zone: 148/505 vs field 419/1447 — not distinguishable from the field.
+      <strong>ABSTAIN</strong>, honestly, rather than rounded into a story.</p>
+  </section>
+
+  <section id="counterintelligence">
+    <div class="section-head"><span class="section-num">02</span><h2 class="section-title">Counterintelligence</h2></div>
+    <p class="section-dek">The same engine, pointed at us: Cloud9's own Lotus defense, against itself — and the
+      question a rival studying our public matches would actually ask. "Mid" turned up the opposite of a weakness:
+      held <em>longer</em> than the map average, not conceded faster.</p>
+
+    <div class="card">
+      <div class="card-top">
+        <div><div class="label">lotus · zone "mid" · defense</div><div class="finding-text">Held significantly longer than the rest of the map.</div></div>
+        <span class="verdict-pill pill-finding">defended_longer</span>
+      </div>
+      <div class="bar-compare">
+        <div class="bar-row"><span class="bar-label">MID (early)</span><div class="bar-track"><div class="bar-fill" style="width:21.7%; background:var(--accent);"></div></div><span class="bar-pct">21.7%</span></div>
+        <div class="bar-row"><span class="bar-label">REST OF MAP</span><div class="bar-track"><div class="bar-fill" style="width:60.7%; background:var(--ink-dim);"></div></div><span class="bar-pct">60.7%</span></div>
+      </div>
+      <div class="stat-row">
+        <div class="stat"><span class="num">5 / 23</span><span class="cap">early concessions in mid</span></div>
+        <div class="stat"><span class="num">p≈0.0018</span><span class="cap">vs corrected α 0.0167</span></div>
+      </div>
+    </div>
+
+    <div class="card" style="background:var(--surface-2); border-style:dashed;">
+      <div class="label">detection horizon — how exposed are we, really?</div>
+      <p class="finding-text">Re-running the same test over a growing, chronological slice of Cloud9's own matches:
+        this pattern would only have become visible to an outside observer after
+        <b>12 of Cloud9's 13 Lotus maps</b> — not sooner. The equivalent utility-bias question needed only
+        <b>1–2 maps</b>: more casts per game means more statistical power per game, so that signature leaks faster.</p>
+    </div>
+  </section>
+
+  <section id="honesty">
+    <div class="section-head"><span class="section-num">03</span><h2 class="section-title">The correction</h2></div>
+    <p class="section-dek">A first pass reported this as a real finding: Leviatán conceding a Lotus zone six times
+      in a row against <strong>VISA KRÜ Blaze</strong> (2026 Game Changers World Champions), <span class="mono">p≈0.023</span>.
+      It wasn't. Testing 16 games independently at a nominal 5% each means the odds that <em>something</em> clears
+      5% by chance alone are far higher than 5% — the corrected threshold is <span class="mono">1/320</span>, and
+      0.023 doesn't clear it.</p>
+    <div class="card">
+      <div class="card-top">
+        <div><div class="label">series 2833563 · leviatán defense vs visa krü blaze</div></div>
+        <span class="verdict-pill pill-abstain">ABSTAIN (corrected)</span>
+      </div>
+      <div class="seq">
+        <span class="chip">north</span><span class="chip">north</span><span class="chip">mid</span>
+        <span class="chip">north</span><span class="chip">north</span>
+        <span class="chip streak">south</span><span class="chip streak">south</span><span class="chip streak">south</span>
+        <span class="chip streak">south</span><span class="chip streak">south</span><span class="chip streak">south</span>
+      </div>
+      <div class="stat-row">
+        <div class="stat"><span class="num">6-long streak</span><span class="cap">the thing that looked real</span></div>
+        <div class="stat"><span class="num">9 / 385</span><span class="cap">exact p-value, nominal α=0.05</span></div>
+        <div class="stat"><span class="num">1 / 320</span><span class="cap">corrected α, 16 games tested</span></div>
+      </div>
+      <p class="finding-text">Every hypothesis engine now reports the corrected threshold beside the raw p-value, so
+        the correction itself is checkable — not just asserted.</p>
+    </div>
+  </section>
+
+  <section id="narrator">
+    <div class="section-head"><span class="section-num">04</span><h2 class="section-title">The narrator doesn't decide — and can still be wrong</h2></div>
+    <p class="section-dek">The seal protects the <em>verdict</em>. It says nothing about whether the sentence
+      describing it is accurate. A local model, narrating this exact sealed finding (south, 6-long streak), got it
+      wrong once — and invented a second finding that doesn't exist once. Both caught by a post-hoc fidelity check,
+      live, in this project's own session. The seal never moved.</p>
+    <div class="exhibit">
+      <div class="panel bad">
+        <span class="tag bad">rejected by fidelity check</span>
+        <blockquote>"...el sector <span class="strike">Norte</span> aparece <span class="strike">siete</span> veces seguidas..."</blockquote>
+        <div class="label">sealed data says: zone <span class="fix">south</span>, streak <span class="fix">6</span></div>
+      </div>
+      <div class="panel bad">
+        <span class="tag bad">rejected — invented finding</span>
+        <blockquote>"Otro ejemplo fue con la zona norte... de manera <span class="strike">significativa</span>."</blockquote>
+        <div class="label">sealed data has <span class="fix">one</span> significant game, not two</div>
+      </div>
+      <div class="panel good">
+        <span class="tag good">passed, same model, next run</span>
+        <blockquote>"...la zona <span class="fix">sur</span> repitió <span class="fix">6</span> veces de fila..."</blockquote>
+        <div class="label">matches the sealed figures exactly</div>
+      </div>
+      <div class="panel good">
+        <span class="tag good">invariant held, all three runs</span>
+        <blockquote>Verdict seal before and after narration: identical SHA-256, every time — including the two rejected runs above.</blockquote>
+        <div class="label">narration can fail; the decision can't be moved</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="operator">
+    <div class="section-head"><span class="section-num">05</span><h2 class="section-title">Operator discipline</h2></div>
+    <p class="section-dek">Hackathon blueprint (b): the most expensive weapon in the game, bought on the wrong
+      economy, is a cheap tell. Too few rounds (4–19 per team on Lotus) for a statistical zone claim — reported as
+      plain counts, not a test pretending to be one.</p>
+    <div class="tiles">
+      <div class="tile"><div class="team">Cloud9</div><div class="rate">4 / 289</div><div class="sub">Operator rounds · Lotus</div><div class="clean">✓ 0 off-economy buys</div></div>
+      <div class="tile"><div class="team">Cloud9 GC</div><div class="rate">19 / 147</div><div class="sub">Operator rounds · Lotus</div><div class="clean">✓ 0 off-economy buys</div></div>
+      <div class="tile"><div class="team">Leviatán</div><div class="rate">12 / 372</div><div class="sub">Operator rounds · Lotus</div><div class="clean">✓ 0 off-economy buys</div></div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="label">built on</div>
+    <div class="stack">
+      <span>Python · DuckDB</span>
+      <span>SHA-256 canonical seal, no float in the decision path</span>
+      <span>Exact Fisher tests, Bonferroni-corrected</span>
+      <span>JetBrains Junie (co-authored commits)</span>
+      <span>Claude Sonnet 5 + local Ollama narrator</span>
+    </div>
+    <p style="margin-top:18px;">GRID match data (© GRID eSports GmbH / Riot Games) is licensed for this hackathon only
+      and never redistributed; every figure above is this project's own derived, sealed output.</p>
+  </footer>
+
+</div>
+</body>
+</html>
