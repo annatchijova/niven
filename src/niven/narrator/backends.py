@@ -83,3 +83,32 @@ class AnthropicNarrator:
             messages=[{"role": "user", "content": prompt}],
         )
         return "".join(block.text for block in response.content if block.type == "text")
+
+
+class OpenAINarrator:
+    """Narrates via a live call to the OpenAI API. Costs real API usage.
+
+    Exists to make the project's own architectural claim checkable with a
+    second, independent provider, not just a second model from the same
+    vendor: see CLAUDE.md §5.1's own test -- "swapping the narrator backend
+    ... must change only the wording, never the verdict, seal, or chain of
+    custody." Requires `OPENAI_API_KEY` in the environment and the `openai`
+    package, neither a hard dependency of `niven` unless this backend is
+    actually constructed.
+    """
+
+    def __init__(self, model: str = "gpt-4.1", max_tokens: int = 1024) -> None:
+        import openai  # deferred: only needed if this backend is actually used
+
+        self._client = openai.OpenAI()
+        self._model = model
+        self._max_tokens = max_tokens
+
+    def narrate(self, verdict: dict, seal: dict, language: str = "es") -> str:
+        prompt = build_prompt(verdict, seal, language)
+        response = self._client.chat.completions.create(
+            model=self._model,
+            max_completion_tokens=self._max_tokens,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return response.choices[0].message.content or ""
