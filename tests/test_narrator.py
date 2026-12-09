@@ -52,3 +52,31 @@ def test_null_narrator_never_invents_a_verdict_the_input_does_not_have():
     text = NullNarrator().narrate(_SAMPLE_VERDICT, seal(_SAMPLE_VERDICT), language="en")
     assert "evidence_against" not in text  # the sample has no such finding
     assert "south" in text
+
+
+_UTILITY_SAMPLE = {
+    "question": "utility_zone_bias",
+    "map": "lotus",
+    "ability": "dark-cover",
+    "focus_team_name": "Leviatan",
+    "side": "attacker",
+    "n_zones_tested": 1,
+    "bonferroni_alpha": ["1", "20"],
+    "zones": {
+        "north": {
+            "focus_casts": 30,
+            "focus_rate": ["1", "1"],
+            "field_casts": 5,
+            "field_rate": ["1", "6"],
+            "p_value": ["1", "1000000"],
+            "verdict": "favored_vs_field",
+            "reason": "north: 30/30 of this team's casts vs 5/30 of the field's",
+        }
+    },
+}
+
+
+def test_null_narrator_renders_utility_without_leaking_the_raw_fraction():
+    text = NullNarrator().narrate(_UTILITY_SAMPLE, seal(_UTILITY_SAMPLE), language="es")
+    assert "favored_vs_field" in text
+    assert "1000000" not in text  # the raw denominator must not leak into the narration

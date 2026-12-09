@@ -56,13 +56,38 @@ class NullNarrator:
         "en": "{n_abstain} of {n_total} games: ABSTAIN (no streak distinguishable from chance).",
     }
 
+    _UTILITY_ZONE: ClassVar[dict[str, str]] = {
+        "es": "Zona {zone}: {focus_casts} casts propios vs {field_casts} del campo{p_approx} -- {verdict}",
+        "en": "Zone {zone}: {focus_casts} own casts vs {field_casts} field casts{p_approx} -- {verdict}",
+    }
+
     def narrate(self, verdict: dict, seal: dict, language: str = "es") -> str:
         question = verdict.get("question")
         if question == "site_concession":
             return self._narrate_site_concession(verdict, language)
         if question == "zone_repetition":
             return self._narrate_zone_repetition(verdict, language)
+        if question == "utility_zone_bias":
+            return self._narrate_utility(verdict, language)
         raise ValueError(f"NullNarrator doesn't know how to render question {question!r}")
+
+    def _narrate_utility(self, verdict: dict, language: str) -> str:
+        decimals = p_value_annotations(verdict)
+        lines = []
+        for zone, finding in sorted(verdict["zones"].items()):
+            p_approx = (
+                self._P_APPROX[language].format(value=decimals[zone]) if zone in decimals else ""
+            )
+            lines.append(
+                self._UTILITY_ZONE[language].format(
+                    zone=zone,
+                    focus_casts=finding["focus_casts"],
+                    field_casts=finding["field_casts"],
+                    p_approx=p_approx,
+                    verdict=finding["verdict"],
+                )
+            )
+        return "\n".join(lines)
 
     def _narrate_site_concession(self, verdict: dict, language: str) -> str:
         template = self._ZONE_TEMPLATES[language]
