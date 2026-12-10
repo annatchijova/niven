@@ -32,16 +32,44 @@ What this module does NOT attempt: the rival's reaction to an Operator
 separate dataset this project hasn't touched yet (see
 `docs/investigacion/dominio-hackathon-y-perfilamiento.md` item 5's utility
 engine) -- out of scope here, not silently assumed away.
+
+**Pooled across maps, the floor clears -- for one specific, already-
+observed comparison.** A single map's Operator sample is too thin (above),
+but pooling the same team's rounds across every map tested gives real
+volume: Cloud9 GC bought one in 43 of 272 rounds across Lotus, Haven, and
+Split (15.8%), against 133 of 1433 for Cloud9 and Leviatan combined
+(9.3%) -- p~=0.0022, comfortably significant even unadjusted.
+
+Said plainly, because it matters for how much to trust that number: this
+wasn't a pre-registered hypothesis tested once. It's a rate that stood
+out by eye on three separate per-map, purely-descriptive looks (Lotus,
+then Haven, then Split), *then* got a real test run on it. That's closer
+to "noticed a pattern, confirmed it" than to an independent check -- the
+honest read is "suggestive, worth a holdout map before treating as
+settled," not "proven." `evaluate_pooled_buy_rate` runs the one comparison
+this pattern actually motivated (this team vs. the other two focus teams
+combined, pooled across maps) -- it does not re-test all three teams
+pairwise, which would reopen the multiple-comparisons problem this
+project has already been burned by once (see `zone_repetition`'s
+retracted finding).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 
 import duckdb
 
+from niven.engine.exact_stats import fisher_exact_two_sided
 from niven.engine.site_concession import buy_type
-from niven.engine.zones import zone_for
+from niven.engine.zones import supported_maps, zone_for
+
+# The only "field" available for this comparison: our own three tracked
+# teams. Unlike `utility`'s field (every opponent in the ability-cast
+# dataset), this is not a league-wide baseline -- said explicitly in every
+# verdict this produces, not just here.
+_TRACKED_TEAMS = ("Cloud9", "Cloud9 GC", "Leviatan")
 
 
 @dataclass(frozen=True)
@@ -121,4 +149,75 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str, map_name: str
             "here to mean anything; see the module docstring",
             "counts": zone_counts,
         },
+    }
+
+
+def _pooled_counts(con: duckdb.DuckDBPyConnection, team_name: str, maps: tuple[str, ...]) -> tuple[int, int]:
+    """(operator_rounds, total_rounds) for `team_name`, summed across `maps`."""
+    op_total = 0
+    round_total = 0
+    for map_name in maps:
+        total, operator_rounds = _fetch_operator_rounds(con, team_name, map_name)
+        round_total += total
+        op_total += len(operator_rounds)
+    return op_total, round_total
+
+
+def evaluate_pooled_buy_rate(
+    con: duckdb.DuckDBPyConnection,
+    focus_team_name: str,
+    maps: tuple[str, ...] | None = None,
+) -> dict:
+    """Is `focus_team_name`'s Operator buy rate different from the other two tracked teams,
+    pooled across every map tested?
+
+    See the module docstring for why this one specific comparison exists
+    (a rate that stood out by eye across three per-map descriptive looks,
+    then got a single confirmatory test) and why it should be read as
+    suggestive pending a holdout map, not as independent proof. Returns a
+    payload ready for `niven.engine.canonical.seal`.
+    """
+    if focus_team_name not in _TRACKED_TEAMS:
+        raise ValueError(f"no field defined for {focus_team_name!r}; tracked teams are {_TRACKED_TEAMS}")
+    maps = maps or tuple(supported_maps())
+
+    focus_op, focus_total = _pooled_counts(con, focus_team_name, maps)
+    other_teams = [t for t in _TRACKED_TEAMS if t != focus_team_name]
+    field_op = field_total = 0
+    for team in other_teams:
+        op, total = _pooled_counts(con, team, maps)
+        field_op += op
+        field_total += total
+
+    a, b = focus_op, focus_total - focus_op
+    c, d = field_op, field_total - field_op
+    p_value = fisher_exact_two_sided(a, b, c, d)
+    rate_focus = Fraction(a, focus_total) if focus_total else Fraction(0)
+    rate_field = Fraction(c, field_total) if field_total else Fraction(0)
+
+    significant = p_value <= Fraction(1, 20)
+    if significant and rate_focus > rate_field:
+        verdict = "elevated_vs_other_tracked_teams"
+    elif significant and rate_focus < rate_field:
+        verdict = "suppressed_vs_other_tracked_teams"
+    else:
+        verdict = "ABSTAIN"
+
+    return {
+        "question": "operator_pooled_buy_rate",
+        "maps": list(maps),
+        "focus_team_name": focus_team_name,
+        "other_tracked_teams": other_teams,
+        "focus_operator_rounds": focus_op,
+        "focus_total_rounds": focus_total,
+        "focus_rate": [str(rate_focus.numerator), str(rate_focus.denominator)],
+        "field_operator_rounds": field_op,
+        "field_total_rounds": field_total,
+        "field_rate": [str(rate_field.numerator), str(rate_field.denominator)],
+        "p_value": [str(p_value.numerator), str(p_value.denominator)],
+        "verdict": verdict,
+        "methodology_note": "this compares one team against the other two tracked teams only, "
+        "not a league-wide field, and tests the single comparison that an informal three-map "
+        "visual pattern already motivated -- read as suggestive pending a holdout map, not as "
+        "independent confirmation",
     }

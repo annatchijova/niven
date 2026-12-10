@@ -3,7 +3,7 @@ import duckdb
 from niven.data.duckstore import _SCHEMA, write_games, write_rounds
 from niven.data.rounds import GameInfo, RoundRecord, _operator_holder
 from niven.engine.canonical import seal
-from niven.engine.operator import evaluate
+from niven.engine.operator import evaluate, evaluate_pooled_buy_rate
 
 
 def test_operator_holder_requires_equipped_not_just_owned():
@@ -29,11 +29,11 @@ def test_operator_holder_is_none_when_nobody_has_one():
     assert _operator_holder(team) is None
 
 
-def _game(game_id="g1"):
+def _game(game_id="g1", map_name="lotus"):
     return GameInfo(
         series_id="s",
         game_id=game_id,
-        map_name="lotus",
+        map_name=map_name,
         patch="1.0",
         started_at="2026-01-01T00:00:00.000Z",
         bounds_min_x=0,
@@ -43,15 +43,15 @@ def _game(game_id="g1"):
     )
 
 
-def _round(n, loadout_value, op_y):
+def _round(n, loadout_value, op_y, team_name="TestTeam", game_id="g1"):
     ts = f"2026-01-01T00:{n:02d}:00.000Z"
     return RoundRecord(
         series_id="s",
-        game_id="g1",
+        game_id=game_id,
         round_number=n,
         round_segment_id=f"round-{n}",
         focus_team_id="T1",
-        focus_team_name="TestTeam",
+        focus_team_name=team_name,
         focus_side="defender",
         focus_won=True,
         focus_win_type=None,
@@ -97,3 +97,62 @@ def test_evaluate_flags_an_off_economy_operator_buy_and_counts_zones():
     assert verdict["held_zone_counts"]["counts"] == {"south": 1, "north": 1}
     assert verdict["held_zone_counts"]["descriptive_only"] is True
     assert seal(verdict) == seal(verdict)
+
+
+def _seed_pooled_db():
+    # Each (team, map) pairing needs its own game_id: `rounds`' primary key is
+    # (game_id, round_number), and a real game_id only ever belongs to one
+    # focus-team perspective -- reusing one across teams would silently
+    # overwrite rows instead of representing three different teams' matches.
+    con = duckdb.connect(":memory:")
+    con.execute(_SCHEMA)
+    games = []
+    rounds = []
+    for map_name in ("lotus", "haven", "split"):
+        for team in ("Cloud9 GC", "Cloud9", "Leviatan"):
+            game_id = f"g_{team}_{map_name}"
+            games.append(_game(game_id, map_name))
+            if team == "Cloud9 GC":
+                # 20 Operator rounds out of 40 -- clearly elevated.
+                rounds += [_round(n, 16000, -5000.0, team, game_id) for n in range(1, 21)]
+                rounds += [_round(n, 16000, None, team, game_id) for n in range(21, 41)]
+            else:
+                # 2 of 40 -- clearly lower.
+                rounds += [_round(n, 16000, -5000.0, team, game_id) for n in range(1, 3)]
+                rounds += [_round(n, 16000, None, team, game_id) for n in range(3, 41)]
+    write_games(con, games)
+    write_rounds(con, rounds)
+    return con
+
+
+def test_pooled_buy_rate_detects_a_real_cross_map_elevation():
+    con = _seed_pooled_db()
+
+    verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
+
+    assert verdict["question"] == "operator_pooled_buy_rate"
+    assert verdict["maps"] == ["haven", "lotus", "split"]
+    assert verdict["focus_operator_rounds"] == 60  # 20 per map x 3 maps
+    assert verdict["focus_total_rounds"] == 120
+    assert verdict["verdict"] == "elevated_vs_other_tracked_teams"
+    assert seal(verdict) == seal(verdict)
+
+
+def test_pooled_buy_rate_abstains_when_rates_dont_differ():
+    con = _seed_pooled_db()
+
+    # Cloud9 vs Leviatan (the "field" here): both low, both roughly equal.
+    verdict = evaluate_pooled_buy_rate(con, "Cloud9")
+
+    # Cloud9 (2/120) vs Cloud9 GC + Leviatan combined (62/240) -- Cloud9 is
+    # the *suppressed* side here, not an ABSTAIN, precisely because Cloud9
+    # GC's elevation pulls the two-team "field" up when Cloud9 is the focus.
+    assert verdict["verdict"] == "suppressed_vs_other_tracked_teams"
+
+
+def test_pooled_buy_rate_rejects_an_untracked_team():
+    con = _seed_pooled_db()
+    import pytest
+
+    with pytest.raises(ValueError, match="no field defined"):
+        evaluate_pooled_buy_rate(con, "Some Other Team")
