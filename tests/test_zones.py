@@ -25,6 +25,13 @@ def test_lotus_separates_on_y_not_x():
     assert zone_for("lotus", x=-99999.0, y=6513.54) == "north"
 
 
+def test_split_has_only_two_clusters_not_three():
+    assert zone_for("split", x=-2498.36, y=0.0) == "west"
+    assert zone_for("split", x=-842.03, y=0.0) == "west"
+    assert zone_for("split", x=7020.71, y=0.0) == "east"
+    assert zone_for("split", x=8257.996, y=0.0) == "east"
+
+
 def test_unknown_map_raises_rather_than_guessing():
     import pytest
 
@@ -32,5 +39,5 @@ def test_unknown_map_raises_rather_than_guessing():
         zone_for("ascent", x=0.0, y=0.0)
 
 
-def test_supported_maps_lists_both():
-    assert supported_maps() == ["haven", "lotus"]
+def test_supported_maps_lists_all_three():
+    assert supported_maps() == ["haven", "lotus", "split"]

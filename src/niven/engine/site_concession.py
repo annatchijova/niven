@@ -70,11 +70,13 @@ from niven.engine.zones import zone_for
 # that specific map's data -- derived per map, never shared, even where two
 # maps' medians happen to land close (Lotus and Haven both round up to 54s,
 # independently, from different samples: 53.606s over 595 Lotus plants,
-# 53.189s over 477 Haven plants). Pooled across ~14 patches per map; checked
+# 53.189s over 477 Haven plants; Split rounds up to 58s, from 57.578s over
+# 171 plants). Pooled across patches per map; checked for Lotus specifically
 # that median/max plant time don't differ meaningfully between the earliest
 # and latest patches in this dataset (no sign the round timer itself
-# changed) -- see dominio-hackathon-y-perfilamiento.md §9.2.
-MAP_EARLY_THRESHOLD_SECONDS = {"lotus": 54, "haven": 54}
+# changed) -- see dominio-hackathon-y-perfilamiento.md §9.2. Not yet
+# re-checked per-patch for Haven or Split.
+MAP_EARLY_THRESHOLD_SECONDS = {"lotus": 54, "haven": 54, "split": 58}
 MIN_ZONE_SAMPLE = 5  # below this, a zone's rate isn't worth testing at all
 SIGNIFICANT_P = Fraction(1, 20)  # alpha = 0.05, as an exact fraction
 
