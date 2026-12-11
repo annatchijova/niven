@@ -326,14 +326,33 @@ The GRID starter (`stl-hackathon-2026-grid-starter`) was cloned outside the NIVE
 
 **What stays the same:** the `.gitignore` and the CI check keeping any `.jsonl.zst` out of the repo tree (§1.5) are still needed exactly as planned; this only changes one component's difficulty, not the license rule.
 
-### 9.2 Pooling across patches: what was checked and what wasn't (2026-12-09)
+### 9.2 Pooling across patches: what was checked and what wasn't (2026-12-09; updated 2026-12-11)
 
-This same document warns in §3.5 that "aggregating across patches can produce false patterns, because the game changed" -- and until this session, every NIVEN engine pooled rounds from **14 to 15 distinct patches** per map (`10.00` to `13.05` on Lotus, `10.03` to `13.04` on Haven), each with 1 to 12 maps, too fragmented to re-run any test per patch with real power. Rather than ignore the warning or re-test something with no power, two concrete assumptions were checked against real data:
+This document warns in §3.5 that "aggregating across patches can produce false patterns, because the game changed." In the current database, Lotus has 14 patches (`10.00`-`13.05`), Haven 15 (`10.03`-`13.04`), and Split 8 (`10.05`-`13.02`), with 1 to 12 games per patch. The reproducible script [`scripts/check_patch_pooling.py`](../../scripts/check_patch_pooling.py) compares the `10.x` and `13.x` groups; it does not rerun the hypothesis engines per patch.
 
-- **Map geometry.** Lotus's zone boundaries (`niven.engine.zones`) were derived from 595 real plants without filtering by patch. Comparing the plant-position range in early patches (`10.00`-`10.11`, n=194) against late ones (`13.00`-`13.05`, n=118): minimum and maximum **identical** in both groups. Lotus's physical geometry didn't change across this range -- pooling for zone classification is safe, not assumed.
-- **Round duration / the "early" threshold.** Comparing median and max plant time between the same two patch groups: median 49.97s (early) vs 45.97s (late), max 98.65s vs 96.65s. No evidence the round timer changed across this range; the median difference is consistent with sample noise, not a different game rule.
+- **Outer coordinate range.** `niven.engine.zones` classifies Lotus on `y` and Haven/Split on `x`. The script compares minima and maxima on that axis; the two windows overlap on all three maps:
 
-**What this does NOT verify:** whether the tactical meta (which agents get played, which sites a patch's balance favors) shifted across these patches. That's a different question -- strategy, not geometry or rules -- and can't be answered without per-patch power, which this sample doesn't have. NIVEN's findings about "which zone a team favors" could be blending behavior from different metas; left as a known limitation, not something resolved.
+  | Map (axis) | `10.x` | `13.x` | Absolute endpoint differences |
+  |---|---:|---:|---:|
+  | Lotus (`y`) | `[-5455.324, 6513.538]` | `[-5455.322, 6513.538]` | `(0.002, 0.000)` |
+  | Haven (`x`) | `[-3057.471, 7356.292]` | `[-3057.450, 7356.292]` | `(0.021, 0.000)` |
+  | Split (`x`) | `[-2485.320, 8257.987]` | `[-2498.361, 8257.979]` | `(13.042, 0.009)` |
+
+  The outer-range check returns `PASS` for all three maps because the observed intervals overlap. Lotus's endpoints match when rounded to three decimal places, but are not identical in the data (the minimum differs by `0.002` units); Split has the largest endpoint difference at `13.042` units. This describes only the outer support in this sample: it does not check internal cluster gaps or establish that every zone boundary is stable.
+
+- **Plant time and the "early" threshold.** `scripts/check_patch_pooling.py` calculates `plant_occurred_at - live_start_at` for plants with usable positions and timestamps. It compares medians and maxima, a row-level Monte Carlo permutation (20,000 iterations, seed `20261211`), and an exact permutation of series medians:
+
+  | Map | `10.x`: plants / series | Median; max (s) | `13.x`: plants / series | Median; max (s) | Row / series `p` | Status |
+  |---|---:|---:|---:|---:|---:|---|
+  | Lotus | `194 / 14` | `49.5025; 98.653` | `118 / 7` | `45.6565; 96.653` | `0.2700 / 0.9046` | `PASS` |
+  | Haven | `152 / 10` | `46.9340; 96.124` | `56 / 4` | `51.6130; 97.521` | `0.6137 / 0.7852` | `PASS` |
+  | Split | `34 / 2` | `63.6880; 96.182` | `54 / 4` | `47.9285; 101.655` | `0.1159 / 0.1333` | `WARN` |
+
+  `PASS` means these tests did not detect a shift at `p < 0.05` and each group contains at least three series; `WARN` means a group has fewer than three series or the row- and series-level permutations disagree; `FAIL` means the exact series-level permutation gives `p < 0.05`. These states are not an equivalence test and do not show that the game clock did not change. Split is `WARN`: it has only two early and four late series, and team composition differs between the windows. The `p`-values are exploratory diagnostics, not causal attribution to the patch.
+
+  The earlier Lotus note recorded medians of `49.97s` and `45.97s` but did not record the method that produced them. This script returns `49.5025s` and `45.6565s` under the explicit calculation above; these are not presented as an exact reproduction of the historical values.
+
+**What this does NOT verify:** that each cluster's internal boundary is unchanged across patches; that tactical meta (agents, site preferences, or teams) did not shift; or that the `54s`/`58s` thresholds remain valid for future patches. The windows are observational and confound patch with team composition; in particular, Split's `WARN` cannot establish either that the clock changed or that it stayed the same.
 
 ---
 

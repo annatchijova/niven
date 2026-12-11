@@ -18,14 +18,12 @@ transfer between maps -- both are found by checking, per map:
   number of clusters per map for exactly this reason, rather than
   assuming every map has three sites the way the first two did.
 
-Every engine pools rounds across ~14-15 patches per map (too fragmented,
-1-12 games each, to re-test per patch with any power). Checked rather
-than assumed for Lotus: its plant-position range is identical between the
-earliest and latest patches in this dataset, so these boundaries are not
-an artifact of pooling across a map geometry that changed -- see
+Every engine pools rounds across 8-15 distinct patches per map in this
+dataset (1-12 games per patch). Comparing patches 10.x with 13.x, the
+outer coordinate ranges overlap on each map's configured axis. This does
+not re-check every internal zone boundary or tactical-meta drift -- see
 `docs/investigacion/dominio-hackathon-y-perfilamiento.md` §9.2 for the
-numbers and for what this check does *not* cover (tactical meta drift).
-Not yet re-checked per-patch for Haven or Split.
+method, results, and limits.
 
     Lotus (axis y, from 595 real plants):
         cluster "south": y in [-5455.33, -4067.05]

@@ -71,11 +71,11 @@ from niven.engine.zones import zone_for
 # maps' medians happen to land close (Lotus and Haven both round up to 54s,
 # independently, from different samples: 53.606s over 595 Lotus plants,
 # 53.189s over 477 Haven plants; Split rounds up to 58s, from 57.578s over
-# 171 plants). Pooled across patches per map; checked for Lotus specifically
-# that median/max plant time don't differ meaningfully between the earliest
-# and latest patches in this dataset (no sign the round timer itself
-# changed) -- see dominio-hackathon-y-perfilamiento.md §9.2. Not yet
-# re-checked per-patch for Haven or Split.
+# 171 plants). Pooled across patches per map. The 10.x/13.x comparison in
+# `docs/investigacion/dominio-hackathon-y-perfilamiento.md` §9.2 finds no
+# statistically detectable plant-time shift for Lotus or Haven; Split is
+# WARN because it has only 2 early vs. 4 late series and the team mix differs.
+# Non-significance does not establish a stable game clock or tactical meta.
 MAP_EARLY_THRESHOLD_SECONDS = {"lotus": 54, "haven": 54, "split": 58}
 MIN_ZONE_SAMPLE = 5  # below this, a zone's rate isn't worth testing at all
 SIGNIFICANT_P = Fraction(1, 20)  # alpha = 0.05, as an exact fraction
