@@ -27,8 +27,8 @@ def test_approx_p_text_uses_four_decimal_places():
 
 def test_check_page_reports_present_and_missing_fragments():
     results = CHECK_DEMO_FIGURES.check_page(
-        "<p>49.7%</p>",
-        [("present", "49.7%"), ("missing", "50.0%")],
+        '<p data-demo-card="north">49.7%</p>',
+        [("north", "present", "49.7%"), ("north", "missing", "50.0%")],
     )
 
     assert results == [
@@ -39,8 +39,8 @@ def test_check_page_reports_present_and_missing_fragments():
 
 def test_check_page_ignores_whitespace_between_html_tags():
     assert CHECK_DEMO_FIGURES.check_page(
-        '<span class="chip">north</span>\n<span class="chip">south</span>',
-        [("sequence", '<span class="chip">north</span><span class="chip">south</span>')],
+        '<div data-demo-card="run"><span class="chip">north</span>\n<span class="chip">south</span></div>',
+        [("run", "sequence", '<span class="chip">north</span><span class="chip">south</span>')],
     ) == [
         (
             "sequence",
@@ -48,3 +48,20 @@ def test_check_page_ignores_whitespace_between_html_tags():
             True,
         )
     ]
+
+
+def test_wrong_team_cannot_supply_another_teams_count():
+    html = (
+        '<div data-demo-card="c9">9 off-economy buys</div>'
+        '<div data-demo-card="gc">0 off-economy buys</div>'
+    )
+    assert CHECK_DEMO_FIGURES.check_page(html, [("c9", "buys", "0 off-economy buys")]) == [
+        ("buys", "0 off-economy buys", False)
+    ]
+
+
+def test_duplicate_card_and_css_value_cannot_verify_a_figure():
+    card = '<div data-demo-card="north" style="width:49.7%">149.7%</div>'
+    check = CHECK_DEMO_FIGURES.check_page
+    assert check(card, [("north", "rate", "49.7%")]) == [("rate", "49.7%", False)]
+    assert check(card * 2, [("north", "rate", "149.7%")]) == [("rate", "149.7%", False)]

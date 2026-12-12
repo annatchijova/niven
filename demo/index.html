@@ -167,7 +167,7 @@ a{color:var(--accent);}
       conditioning, or noise with five rounds of sample — the usual scouting tool can't tell you which, or admit
       when it can't. This is five real findings from NIVEN's own sealed evidence, including the one it had to
       retract.</p>
-    <div class="hash-strip">
+    <div data-demo-card="seal" class="hash-strip">
       <span class="label">sha256 — cloud9 · lotus · site concession, sealed before any narration</span>
       <span class="mono">5cba8f5ee44629d8d76b70043f1a8a7139a8a3fba84247441d77ce2275271d21</span>
     </div>
@@ -175,11 +175,11 @@ a{color:var(--accent);}
 
   <section id="intelligence">
     <div class="section-head"><span class="section-num">01</span><h2 class="section-title">Intelligence</h2></div>
-    <p class="section-dek">What can we infer about a rival from their own public matches? Leviatán's smoke
+    <p data-demo-card="series" class="section-dek">What can we infer about a rival from their own public matches? Leviatán's smoke
       placement (Omen's <span class="mono">dark-cover</span>, the single most-cast ability in this dataset) on
       Lotus defense, tested against the field — every other team across all 38 Lotus series, not an assumed baseline.</p>
 
-    <div class="card">
+    <div data-demo-card="utility-north" class="card">
       <div class="card-top">
         <div>
           <div class="label">zone "north"</div>
@@ -209,7 +209,7 @@ a{color:var(--accent);}
       </details>
     </div>
 
-    <div class="card">
+    <div data-demo-card="utility-south" class="card">
       <div class="card-top">
         <div><div class="label">zone "south"</div><div class="finding-text">Avoided, well below the field's rate.</div></div>
         <span class="verdict-pill pill-finding">avoided_vs_field</span>
@@ -223,7 +223,7 @@ a{color:var(--accent);}
         <div class="stat"><span class="num">477 / 1447</span><span class="cap">field casts in zone</span></div>
       </div>
     </div>
-    <p class="section-dek" style="margin-top:18px;">Mid zone: 148/505 vs field 419/1447 — not distinguishable from the field.
+    <p data-demo-card="utility-mid" class="section-dek" style="margin-top:18px;">Mid zone: 148/505 vs field 419/1447 — not distinguishable from the field.
       <strong>ABSTAIN</strong>, honestly, rather than rounded into a story.</p>
   </section>
 
@@ -233,7 +233,7 @@ a{color:var(--accent);}
       question a rival studying our public matches would actually ask. "Mid" turned up the opposite of a weakness:
       held <em>longer</em> than the map average, not conceded faster.</p>
 
-    <div class="card">
+    <div data-demo-card="site" class="card">
       <div class="card-top">
         <div><div class="label">lotus · zone "mid" · defense</div><div class="finding-text">Held significantly longer than the rest of the map.</div></div>
         <span class="verdict-pill pill-finding">defended_longer</span>
@@ -248,7 +248,7 @@ a{color:var(--accent);}
       </div>
     </div>
 
-    <div class="card" style="background:var(--surface-2); border-style:dashed;">
+    <div data-demo-card="horizon" class="card" style="background:var(--surface-2); border-style:dashed;">
       <div class="label">detection horizon — how exposed are we, really?</div>
       <p class="finding-text">Re-running the same test over a growing, chronological slice of Cloud9's own matches:
         this pattern would only have become visible to an outside observer after
@@ -264,7 +264,7 @@ a{color:var(--accent);}
       It wasn't. Testing 16 games independently at a nominal 5% each means the odds that <em>something</em> clears
       5% by chance alone are far higher than 5% — the corrected threshold is <span class="mono">1/320</span>, and
       0.023 doesn't clear it.</p>
-    <div class="card">
+    <div data-demo-card="repetition" class="card">
       <div class="card-top">
         <div><div class="label">series 2833563 · leviatán defense vs visa krü blaze</div></div>
         <span class="verdict-pill pill-abstain">ABSTAIN (corrected)</span>
@@ -321,9 +321,9 @@ a{color:var(--accent);}
       economy, is a cheap tell. Too few rounds (4–19 per team on Lotus) for a statistical zone claim — reported as
       plain counts, not a test pretending to be one.</p>
     <div class="tiles">
-      <div class="tile"><div class="team">Cloud9</div><div class="rate">4 / 289</div><div class="sub">Operator rounds · Lotus</div><div class="clean">0 off-economy buys</div></div>
-      <div class="tile"><div class="team">Cloud9 GC</div><div class="rate">19 / 147</div><div class="sub">Operator rounds · Lotus</div><div class="clean">0 off-economy buys</div></div>
-      <div class="tile"><div class="team">Leviatán</div><div class="rate">12 / 372</div><div class="sub">Operator rounds · Lotus</div><div class="clean">0 off-economy buys</div></div>
+      <div data-demo-card="operator-cloud9" class="tile"><div class="team">Cloud9</div><div class="rate">4 / 289</div><div class="sub">Operator rounds · Lotus</div><div class="clean">0 off-economy buys</div></div>
+      <div data-demo-card="operator-cloud9-gc" class="tile"><div class="team">Cloud9 GC</div><div class="rate">19 / 147</div><div class="sub">Operator rounds · Lotus</div><div class="clean">0 off-economy buys</div></div>
+      <div data-demo-card="operator-leviatan" class="tile"><div class="team">Leviatán</div><div class="rate">12 / 372</div><div class="sub">Operator rounds · Lotus</div><div class="clean">0 off-economy buys</div></div>
     </div>
   </section>
 
