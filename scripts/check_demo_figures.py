@@ -1,0 +1,256 @@
+"""Check that the curated demo figures still match the local licensed dataset.
+
+This read-only check recalculates the values displayed by the static page. It
+does not rewrite the page; the narrator exhibit is a historical record and is
+intentionally excluded because it cannot be regenerated deterministically.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+from collections.abc import Iterable, Sequence
+from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
+from pathlib import Path
+
+import duckdb
+
+from niven.data.paths import niven_db_path
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_PAGE = ROOT / "demo" / "index.html"
+RETRACTED_SERIES_ID = "2833563"
+RETRACTED_SEQUENCE = (
+    "north",
+    "north",
+    "mid",
+    "north",
+    "north",
+    "south",
+    "south",
+    "south",
+    "south",
+    "south",
+    "south",
+)
+
+Ratio = Fraction | Sequence[str | int]
+Expectation = tuple[str, str]
+CheckResult = tuple[str, str, bool]
+
+
+def _fraction(value: Ratio) -> Fraction:
+    if isinstance(value, Fraction):
+        return value
+    return Fraction(int(value[0]), int(value[1]))
+
+
+def fraction_text(value: Ratio) -> str:
+    """Format an exact ratio as it appears in the demo's stat labels."""
+    if isinstance(value, Fraction):
+        numerator, denominator = value.numerator, value.denominator
+    else:
+        numerator, denominator = value
+    return f"{numerator} / {denominator}"
+
+
+def percent_text(value: Ratio) -> str:
+    """Format a ratio as a one-decimal percentage without binary floats."""
+    ratio = _fraction(value)
+    percent = (Decimal(ratio.numerator) * 100 / Decimal(ratio.denominator)).quantize(
+        Decimal("0.1"), rounding=ROUND_HALF_UP
+    )
+    return f"{percent:.1f}%"
+
+
+def approx_p_text(value: Ratio) -> str:
+    """Format a p-value using the demo's four-decimal display convention."""
+    ratio = _fraction(value)
+    approximation = (Decimal(ratio.numerator) / Decimal(ratio.denominator)).quantize(
+        Decimal("0.0001"), rounding=ROUND_HALF_UP
+    )
+    return f"p≈{approximation:.4f}"
+
+
+def check_page(html: str, expectations: Iterable[Expectation]) -> list[CheckResult]:
+    """Return a labeled presence check for each expected HTML fragment."""
+    normalized_html = re.sub(r">\s+<", "><", html)
+    return [
+        (label, fragment, re.sub(r">\s+<", "><", fragment) in normalized_html)
+        for label, fragment in expectations
+    ]
+
+
+def _sequence_fragment(sequence: Sequence[str]) -> str:
+    from niven.engine.zone_repetition import longest_run
+
+    streak_zone, streak_length = longest_run(tuple(sequence))
+    streak_start = next(
+        index
+        for index in range(len(sequence) - streak_length + 1)
+        if sequence[index : index + streak_length] == [streak_zone] * streak_length
+    )
+    spans = []
+    for index, zone in enumerate(sequence):
+        css_class = "chip streak" if streak_start <= index < streak_start + streak_length else "chip"
+        spans.append(f'<span class="{css_class}">{zone}</span>')
+    return "".join(spans)
+
+
+def demo_expectations(con: duckdb.DuckDBPyConnection) -> list[Expectation]:
+    """Recalculate every data-backed figure that the curated page displays."""
+    from niven.engine.canonical import seal
+    from niven.engine.exposure import detection_horizon
+    from niven.engine.operator import evaluate as evaluate_operator
+    from niven.engine.site_concession import evaluate as evaluate_site_concession
+    from niven.engine.utility import evaluate as evaluate_utility
+    from niven.engine.zone_repetition import evaluate as evaluate_zone_repetition
+    from niven.engine.zone_repetition import longest_run
+
+    expectations: list[Expectation] = []
+
+    def expect(label: str, fragment: str) -> None:
+        expectations.append((label, fragment))
+
+    site = evaluate_site_concession(con, "Cloud9", "lotus")
+    expect("Cloud9 Lotus site-concession seal", seal(site)["sha256"])
+    mid_site = site["zones"]["mid"]
+    site_mid_early = [str(mid_site["n_early"]), str(mid_site["n_rounds"])]
+    other_zones = [finding for zone, finding in site["zones"].items() if zone != "mid"]
+    site_mid_rest = [
+        str(sum(finding["n_early"] for finding in other_zones)),
+        str(sum(finding["n_rounds"] for finding in other_zones)),
+    ]
+    expect("Cloud9 mid early-concession count", fraction_text(site_mid_early))
+    expect("Cloud9 mid early-concession rate", percent_text(site_mid_early))
+    expect("Cloud9 rest-of-map early-concession rate", percent_text(site_mid_rest))
+    expect("Cloud9 mid exact p-value display", approx_p_text(mid_site["fisher_p_value"]))
+    corrected_alpha = site["bonferroni_alpha"]
+    alpha_decimal = (
+        Decimal(int(corrected_alpha[0])) / Decimal(int(corrected_alpha[1]))
+    ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    expect("Cloud9 corrected alpha display", f"{alpha_decimal:.4f}")
+    lotus_series_count = con.execute(
+        "SELECT count(DISTINCT series_id) FROM games WHERE lower(map_name) = ?",
+        ["lotus"],
+    ).fetchone()[0]
+    expect("Lotus series count", f"all {lotus_series_count} Lotus series")
+
+    utility = evaluate_utility(
+        con, "Leviatan", "defender", "lotus", ability="dark-cover"
+    )
+    north = utility["zones"]["north"]
+    south = utility["zones"]["south"]
+    mid = utility["zones"]["mid"]
+    focus_cast_total = sum(finding["focus_casts"] for finding in utility["zones"].values())
+    field_cast_total = sum(finding["field_casts"] for finding in utility["zones"].values())
+    expect("Leviatan north own casts", fraction_text([north["focus_casts"], focus_cast_total]))
+    expect("Leviatan north field casts", fraction_text([north["field_casts"], field_cast_total]))
+    expect("Leviatan north own rate", percent_text(north["focus_rate"]))
+    expect("Leviatan north field rate", percent_text(north["field_rate"]))
+    expect("Leviatan north exact p-value", fraction_text(north["p_value"]))
+    expect("Leviatan corrected alpha", fraction_text(utility["bonferroni_alpha"]))
+    expect("Leviatan tested-zone count", f'{utility["n_zones_tested"]} zones tested')
+    expect("Leviatan south own casts", fraction_text([south["focus_casts"], focus_cast_total]))
+    expect("Leviatan south field casts", fraction_text([south["field_casts"], field_cast_total]))
+    expect("Leviatan south own rate", percent_text(south["focus_rate"]))
+    expect("Leviatan south field rate", percent_text(south["field_rate"]))
+    expect(
+        "Leviatan mid-zone comparison",
+        f'Mid zone: {mid["focus_casts"]}/{focus_cast_total} '
+        f'vs field {mid["field_casts"]}/{field_cast_total}',
+    )
+
+    horizon = detection_horizon(con, "Cloud9", "lotus")
+    expect(
+        "Cloud9 site-concession detection horizon",
+        f'{horizon["site_concession"]["games_needed"]} of Cloud9\'s '
+        f'{horizon["n_games_total"]} Lotus maps',
+    )
+    utility_horizons = [
+        result["games_needed"] for result in horizon["utility"].values()
+    ]
+    if any(value is None for value in utility_horizons):
+        utility_display = "no utility horizon"
+    elif len(set(utility_horizons)) == 1:
+        count = utility_horizons[0]
+        utility_display = f"{count} map" if count == 1 else f"{count} maps"
+    else:
+        utility_display = f"{min(utility_horizons)}–{max(utility_horizons)} maps"
+    expect("Cloud9 utility detection horizon range", utility_display)
+
+    repetition = evaluate_zone_repetition(con, "Leviatan", "lotus")
+    series_game_ids = {
+        row[0]
+        for row in con.execute(
+            "SELECT game_id FROM games WHERE series_id = ? AND lower(map_name) = ?",
+            [RETRACTED_SERIES_ID, "lotus"],
+        ).fetchall()
+    }
+    retracted_game = next(
+        (
+            game
+            for game_id, game in repetition["games"].items()
+            if game_id in series_game_ids
+            and game.get("verdict") == "ABSTAIN"
+            and "p_value" in game
+            and game.get("sequence") == list(RETRACTED_SEQUENCE)
+        ),
+        None,
+    )
+    if retracted_game is None:
+        raise ValueError(f"no tested Leviatan Lotus game found in series {RETRACTED_SERIES_ID}")
+    expect("Retracted Leviatan series", f"series {RETRACTED_SERIES_ID}")
+    expect("Retracted Leviatan zone sequence", _sequence_fragment(retracted_game["sequence"]))
+    _, streak_length = longest_run(tuple(retracted_game["sequence"]))
+    expect("Retracted Leviatan longest streak", f"{streak_length}-long streak")
+    expect("Retracted Leviatan exact p-value", fraction_text(retracted_game["p_value"]))
+    expect("Zone-repetition corrected alpha", fraction_text(repetition["bonferroni_alpha"]))
+    expect("Zone-repetition real-test count", f'{repetition["n_real_tests"]} games tested')
+
+    for team_name, page_label in (
+        ("Cloud9", "Cloud9"),
+        ("Cloud9 GC", "Cloud9 GC"),
+        ("Leviatan", "Leviatán"),
+    ):
+        operator = evaluate_operator(con, team_name, "lotus")
+        expect(
+            f"{page_label} Operator rounds",
+            fraction_text([operator["n_operator_rounds"], operator["total_rounds"]]),
+        )
+        expect(
+            f"{page_label} off-economy Operator buys",
+            f'{len(operator["off_economy_buys"])} off-economy buys',
+        )
+
+    return expectations
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", type=Path, default=niven_db_path())
+    parser.add_argument("--page", type=Path, default=DEFAULT_PAGE)
+    args = parser.parse_args(argv)
+
+    html = args.page.read_text(encoding="utf-8")
+    con = duckdb.connect(str(args.database), read_only=True)
+    try:
+        expectations = demo_expectations(con)
+    finally:
+        con.close()
+
+    print(f"Database: {args.database} (read-only)")
+    print(f"Page: {args.page}")
+    results = check_page(html, expectations)
+    for label, fragment, found in results:
+        print(f"{'PASS' if found else 'FAIL'}: {label}")
+        if not found:
+            missing = fragment if len(fragment) <= 160 else f"{fragment[:157]}..."
+            print(f"  Expected fragment: {missing}")
+    print("NOTE: the historical narrator exhibit is intentionally excluded.")
+    return 0 if all(found for _, _, found in results) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
