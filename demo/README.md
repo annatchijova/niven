@@ -18,8 +18,9 @@ uv run python scripts/check_demo_figures.py
 
 The read-only checker recomputes the seal, utility rates, site-concession
 comparison, detection horizon, zone-repetition example, and Operator counts
-from the engines. It exits nonzero if a figure is missing from its marked card in
-`index.html` or the card marker is duplicated; it does not edit the curated page, so update the HTML by hand
+from the engines. It exits nonzero if a displayed field differs from its expected value or a required
+card or field marker is missing or duplicated. For comparison rows the check
+includes the visible label and value together. Update the HTML by hand
 after reviewing a mismatch. The narrator exhibit is a historical record of
 specific model runs and is intentionally excluded from recalculation.
 

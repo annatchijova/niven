@@ -8,7 +8,6 @@ intentionally excluded because it cannot be regenerated deterministically.
 from __future__ import annotations
 
 import argparse
-import re
 from collections.abc import Iterable, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
@@ -37,7 +36,7 @@ RETRACTED_SEQUENCE = (
 )
 
 Ratio = Fraction | Sequence[str | int]
-Expectation = tuple[str, str, str]
+Expectation = tuple[str, str, str, str]
 CheckResult = tuple[str, str, bool]
 
 
@@ -81,6 +80,7 @@ class DemoCards(HTMLParser):
         super().__init__()
         self.cards = {}
         self.duplicates = set()
+        self.duplicate_fields = set()
         self.card = None
         self.stack = []
 
@@ -92,14 +92,21 @@ class DemoCards(HTMLParser):
                 raise ValueError("nested demo cards")
             if key in self.cards:
                 self.duplicates.add(key)
-            self.cards[key] = []
+            self.cards[key] = {}
             self.card = key
         if self.card is None or tag in {
             "area", "base", "br", "col", "embed", "hr", "img", "input",
             "link", "meta", "param", "source", "track", "wbr",
         }:
             return
-        self.stack.append((tag, attrs))
+        field = attrs.get("data-demo-field")
+        if field is not None:
+            if field in self.cards[self.card]:
+                self.duplicate_fields.add((self.card, field))
+            self.cards[self.card][field] = []
+        elif self.stack:
+            field = self.stack[-1][2]
+        self.stack.append((tag, attrs, field))
 
     def handle_endtag(self, tag):
         if self.stack and self.stack[-1][0] == tag:
@@ -110,12 +117,13 @@ class DemoCards(HTMLParser):
     def handle_data(self, data):
         if not self.stack or any(
             tag in {"script", "style", "template"} or "hidden" in attrs
-            for tag, attrs in self.stack
+            for tag, attrs, _ in self.stack
         ):
             return
         text = " ".join(data.split())
-        if text:
-            self.cards[self.card].append((self.stack[-1][1].get("class", ""), text))
+        _, attrs, field = self.stack[-1]
+        if text and field is not None:
+            self.cards[self.card][field].append((attrs.get("class", ""), text))
 
 
 def check_page(html: str, expectations: Iterable[Expectation]) -> list[CheckResult]:
@@ -124,8 +132,8 @@ def check_page(html: str, expectations: Iterable[Expectation]) -> list[CheckResu
     page.feed(html)
     page.close()
     results = []
-    for card, label, fragment in expectations:
-        nodes = page.cards.get(card, [])
+    for card, field, label, fragment in expectations:
+        nodes = page.cards.get(card, {}).get(field, [])
         if fragment.startswith('<span class="chip'):
             actual = "".join(
                 f'<span class="{classes}">{text}</span>'
@@ -133,9 +141,9 @@ def check_page(html: str, expectations: Iterable[Expectation]) -> list[CheckResu
             )
             found = actual == fragment
         else:
-            pattern = rf"(?<![\w.]){re.escape(fragment)}(?![\w.])"
-            found = any(re.search(pattern, text) for _, text in nodes)
-        results.append((label, fragment, bool(found and card not in page.duplicates)))
+            found = " ".join(text for _, text in nodes) == fragment
+        unique = card not in page.duplicates and (card, field) not in page.duplicate_fields
+        results.append((label, fragment, bool(nodes and found and unique)))
     return results
 
 
@@ -167,11 +175,11 @@ def demo_expectations(con: duckdb.DuckDBPyConnection) -> list[Expectation]:
 
     expectations: list[Expectation] = []
 
-    def expect(card: str, label: str, fragment: str) -> None:
-        expectations.append((card, label, fragment))
+    def expect(card: str, field: str, label: str, fragment: str) -> None:
+        expectations.append((card, field, label, fragment))
 
     site = evaluate_site_concession(con, "Cloud9", "lotus")
-    expect("seal", "Cloud9 Lotus site-concession seal", seal(site)["sha256"])
+    expect("seal", "digest", "Cloud9 Lotus site-concession seal", seal(site)["sha256"])
     mid_site = site["zones"]["mid"]
     site_mid_early = [str(mid_site["n_early"]), str(mid_site["n_rounds"])]
     other_zones = [finding for zone, finding in site["zones"].items() if zone != "mid"]
@@ -179,20 +187,20 @@ def demo_expectations(con: duckdb.DuckDBPyConnection) -> list[Expectation]:
         str(sum(finding["n_early"] for finding in other_zones)),
         str(sum(finding["n_rounds"] for finding in other_zones)),
     ]
-    expect("site", "Cloud9 mid early-concession count", fraction_text(site_mid_early))
-    expect("site", "Cloud9 mid early-concession rate", percent_text(site_mid_early))
-    expect("site", "Cloud9 rest-of-map early-concession rate", percent_text(site_mid_rest))
-    expect("site", "Cloud9 mid exact p-value display", approx_p_text(mid_site["fisher_p_value"]))
+    expect("site", "mid-count", "Cloud9 mid early-concession count", fraction_text(site_mid_early))
+    expect("site", "mid-rate", "Cloud9 mid early-concession rate", "MID (early) " + percent_text(site_mid_early))
+    expect("site", "rest-rate", "Cloud9 rest-of-map early-concession rate", "REST OF MAP " + percent_text(site_mid_rest))
+    expect("site", "mid-p", "Cloud9 mid exact p-value display", approx_p_text(mid_site["fisher_p_value"]))
     corrected_alpha = site["bonferroni_alpha"]
     alpha_decimal = (
         Decimal(int(corrected_alpha[0])) / Decimal(int(corrected_alpha[1]))
     ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
-    expect("site", "Cloud9 corrected alpha display", f"{alpha_decimal:.4f}")
+    expect("site", "alpha", "Cloud9 corrected alpha display", f"{alpha_decimal:.4f}")
     lotus_series_count = con.execute(
         "SELECT count(DISTINCT series_id) FROM games WHERE lower(map_name) = ?",
         ["lotus"],
     ).fetchone()[0]
-    expect("series", "Lotus series count", f"all {lotus_series_count} Lotus series")
+    expect("series", "count", "Lotus series count", f"all {lotus_series_count} Lotus series")
 
     utility = evaluate_utility(
         con, "Leviatan", "defender", "lotus", ability="dark-cover"
@@ -202,26 +210,26 @@ def demo_expectations(con: duckdb.DuckDBPyConnection) -> list[Expectation]:
     mid = utility["zones"]["mid"]
     focus_cast_total = sum(finding["focus_casts"] for finding in utility["zones"].values())
     field_cast_total = sum(finding["field_casts"] for finding in utility["zones"].values())
-    expect("utility-north", "Leviatan north own casts", fraction_text([north["focus_casts"], focus_cast_total]))
-    expect("utility-north", "Leviatan north field casts", fraction_text([north["field_casts"], field_cast_total]))
-    expect("utility-north", "Leviatan north own rate", percent_text(north["focus_rate"]))
-    expect("utility-north", "Leviatan north field rate", percent_text(north["field_rate"]))
-    expect("utility-north", "Leviatan north exact p-value", fraction_text(north["p_value"]))
-    expect("utility-north", "Leviatan corrected alpha", fraction_text(utility["bonferroni_alpha"]))
-    expect("utility-north", "Leviatan tested-zone count", f'{utility["n_zones_tested"]} zones tested')
-    expect("utility-south", "Leviatan south own casts", fraction_text([south["focus_casts"], focus_cast_total]))
-    expect("utility-south", "Leviatan south field casts", fraction_text([south["field_casts"], field_cast_total]))
-    expect("utility-south", "Leviatan south own rate", percent_text(south["focus_rate"]))
-    expect("utility-south", "Leviatan south field rate", percent_text(south["field_rate"]))
+    expect("utility-north", "own-casts", "Leviatan north own casts", fraction_text([north["focus_casts"], focus_cast_total]) + " own casts in zone")
+    expect("utility-north", "field-casts", "Leviatan north field casts", fraction_text([north["field_casts"], field_cast_total]) + " field casts in zone")
+    expect("utility-north", "own-rate", "Leviatan north own rate", "LEVIATÁN " + percent_text(north["focus_rate"]))
+    expect("utility-north", "field-rate", "Leviatan north field rate", "FIELD " + percent_text(north["field_rate"]))
+    expect("utility-north", "exact-p", "Leviatan north exact p-value", fraction_text(north["p_value"]))
+    expect("utility-north", "alpha", "Leviatan corrected alpha", fraction_text(utility["bonferroni_alpha"]))
+    expect("utility-north", "zone-count", "Leviatan tested-zone count", f'{utility["n_zones_tested"]} zones tested')
+    expect("utility-south", "own-casts", "Leviatan south own casts", fraction_text([south["focus_casts"], focus_cast_total]) + " own casts in zone")
+    expect("utility-south", "field-casts", "Leviatan south field casts", fraction_text([south["field_casts"], field_cast_total]) + " field casts in zone")
+    expect("utility-south", "own-rate", "Leviatan south own rate", "LEVIATÁN " + percent_text(south["focus_rate"]))
+    expect("utility-south", "field-rate", "Leviatan south field rate", "FIELD " + percent_text(south["field_rate"]))
     expect(
-        "utility-mid", "Leviatan mid-zone comparison",
+        "utility-mid", "comparison", "Leviatan mid-zone comparison",
         f'Mid zone: {mid["focus_casts"]}/{focus_cast_total} '
         f'vs field {mid["field_casts"]}/{field_cast_total}',
     )
 
     horizon = detection_horizon(con, "Cloud9", "lotus")
     expect(
-        "horizon", "Cloud9 site-concession detection horizon",
+        "horizon", "site", "Cloud9 site-concession detection horizon",
         f'{horizon["site_concession"]["games_needed"]} of Cloud9\'s '
         f'{horizon["n_games_total"]} Lotus maps',
     )
@@ -235,7 +243,7 @@ def demo_expectations(con: duckdb.DuckDBPyConnection) -> list[Expectation]:
         utility_display = f"{count} map" if count == 1 else f"{count} maps"
     else:
         utility_display = f"{min(utility_horizons)}–{max(utility_horizons)} maps"
-    expect("horizon", "Cloud9 utility detection horizon range", utility_display)
+    expect("horizon", "utility", "Cloud9 utility detection horizon range", utility_display)
 
     repetition = evaluate_zone_repetition(con, "Leviatan", "lotus")
     series_game_ids = {
@@ -258,27 +266,27 @@ def demo_expectations(con: duckdb.DuckDBPyConnection) -> list[Expectation]:
     )
     if retracted_game is None:
         raise ValueError(f"no tested Leviatan Lotus game found in series {RETRACTED_SERIES_ID}")
-    expect("repetition", "Retracted Leviatan series", f"series {RETRACTED_SERIES_ID}")
-    expect("repetition", "Retracted Leviatan zone sequence", _sequence_fragment(retracted_game["sequence"]))
+    expect("repetition", "series", "Retracted Leviatan series", f"series {RETRACTED_SERIES_ID}")
+    expect("repetition", "sequence", "Retracted Leviatan zone sequence", _sequence_fragment(retracted_game["sequence"]))
     _, streak_length = longest_run(tuple(retracted_game["sequence"]))
-    expect("repetition", "Retracted Leviatan longest streak", f"{streak_length}-long streak")
-    expect("repetition", "Retracted Leviatan exact p-value", fraction_text(retracted_game["p_value"]))
-    expect("repetition", "Zone-repetition corrected alpha", fraction_text(repetition["bonferroni_alpha"]))
-    expect("repetition", "Zone-repetition real-test count", f'{repetition["n_real_tests"]} games tested')
+    expect("repetition", "streak", "Retracted Leviatan longest streak", f"{streak_length}-long streak")
+    expect("repetition", "exact-p", "Retracted Leviatan exact p-value", fraction_text(retracted_game["p_value"]))
+    expect("repetition", "alpha", "Zone-repetition corrected alpha", fraction_text(repetition["bonferroni_alpha"]))
+    expect("repetition", "test-count", "Zone-repetition real-test count", f'{repetition["n_real_tests"]} games tested')
 
     for team_name, page_label, card in (
         ("Cloud9", "Cloud9", "operator-cloud9"),
         ("Cloud9 GC", "Cloud9 GC", "operator-cloud9-gc"),
         ("Leviatan", "Leviatán", "operator-leviatan"),
     ):
-        expect(card, f"{page_label} team label", page_label)
+        expect(card, "team", f"{page_label} team label", page_label)
         operator = evaluate_operator(con, team_name, "lotus")
         expect(
-            card, f"{page_label} Operator rounds",
+            card, "rounds", f"{page_label} Operator rounds",
             fraction_text([operator["n_operator_rounds"], operator["total_rounds"]]),
         )
         expect(
-            card, f"{page_label} off-economy Operator buys",
+            card, "buys", f"{page_label} off-economy Operator buys",
             f'{len(operator["off_economy_buys"])} off-economy buys',
         )
 
