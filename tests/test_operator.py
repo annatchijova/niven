@@ -4,6 +4,7 @@ from niven.data.duckstore import _SCHEMA, write_games, write_rounds
 from niven.data.rounds import GameInfo, RoundRecord, _operator_holder
 from niven.engine.canonical import seal
 from niven.engine.operator import evaluate, evaluate_pooled_buy_rate
+from niven.engine.zones import supported_maps
 
 
 def test_operator_holder_requires_equipped_not_just_owned():
@@ -108,7 +109,8 @@ def _seed_pooled_db():
     con.execute(_SCHEMA)
     games = []
     rounds = []
-    for map_name in ("lotus", "haven", "split"):
+    # Every supported map, so adding one does not quietly leave it untested.
+    for map_name in supported_maps():
         for team in ("Cloud9 GC", "Cloud9", "Leviatan"):
             game_id = f"g_{team}_{map_name}"
             games.append(_game(game_id, map_name))
@@ -131,9 +133,10 @@ def test_pooled_buy_rate_detects_a_real_cross_map_elevation():
     verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
 
     assert verdict["question"] == "operator_pooled_buy_rate"
-    assert verdict["maps"] == ["haven", "lotus", "split"]
-    assert verdict["focus_operator_rounds"] == 60  # 20 per map x 3 maps
-    assert verdict["focus_total_rounds"] == 120
+    map_count = len(supported_maps())
+    assert verdict["maps"] == supported_maps()
+    assert verdict["focus_operator_rounds"] == 20 * map_count
+    assert verdict["focus_total_rounds"] == 40 * map_count
     assert verdict["verdict"] == "elevated_vs_other_tracked_teams"
     assert seal(verdict) == seal(verdict)
 
@@ -144,7 +147,7 @@ def test_pooled_buy_rate_abstains_when_rates_dont_differ():
     # Cloud9 vs Leviatan (the "field" here): both low, both roughly equal.
     verdict = evaluate_pooled_buy_rate(con, "Cloud9")
 
-    # Cloud9 (2/120) vs Cloud9 GC + Leviatan combined (62/240) -- Cloud9 is
+    # Cloud9 (2 per map) vs Cloud9 GC + Leviatan combined -- Cloud9 is
     # the *suppressed* side here, not an ABSTAIN, precisely because Cloud9
     # GC's elevation pulls the two-team "field" up when Cloud9 is the focus.
     assert verdict["verdict"] == "suppressed_vs_other_tracked_teams"
@@ -156,3 +159,54 @@ def test_pooled_buy_rate_rejects_an_untracked_team():
 
     with pytest.raises(ValueError, match="no field defined"):
         evaluate_pooled_buy_rate(con, "Some Other Team")
+
+
+def _seed_heterogeneous_db():
+    """Focus team elevated on every supported map but one, where it runs lower.
+
+    This is the shape the real Cloud9 GC data turned out to have once a
+    fourth map was added, and the shape a pooled rate alone cannot show.
+    """
+    con = duckdb.connect(":memory:")
+    con.execute(_SCHEMA)
+    games = []
+    rounds = []
+    maps = supported_maps()
+    reversed_map = maps[0]
+    for map_name in maps:
+        for team in ("Cloud9 GC", "Cloud9", "Leviatan"):
+            game_id = f"g_{team}_{map_name}"
+            games.append(_game(game_id, map_name))
+            focus_is_higher = (team == "Cloud9 GC") != (map_name == reversed_map)
+            operator_rounds = 20 if focus_is_higher else 2
+            rounds += [_round(n, 16000, -5000.0, team, game_id) for n in range(1, operator_rounds + 1)]
+            rounds += [_round(n, 16000, None, team, game_id) for n in range(operator_rounds + 1, 41)]
+    write_games(con, games)
+    write_rounds(con, rounds)
+    return con
+
+
+def test_pooled_verdict_reports_the_map_that_runs_the_other_way():
+    con = _seed_heterogeneous_db()
+
+    verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
+
+    reversed_map = supported_maps()[0]
+    assert verdict["per_map"][reversed_map]["direction"] == "focus_lower"
+    assert verdict["maps_focus_lower"] == 1
+    assert verdict["maps_focus_higher"] == len(supported_maps()) - 1
+    # The pooled rate is still elevated; the point is that the verdict says
+    # out loud that no single map's direction reproduces it.
+    assert verdict["verdict"] == "elevated_vs_other_tracked_teams"
+    assert verdict["direction_holds_on_every_map"] is False
+    assert seal(verdict) == seal(verdict)
+
+
+def test_pooled_verdict_confirms_a_direction_that_does_hold_everywhere():
+    con = _seed_pooled_db()
+
+    verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
+
+    assert verdict["maps_focus_lower"] == 0
+    assert verdict["maps_focus_higher"] == len(supported_maps())
+    assert verdict["direction_holds_on_every_map"] is True

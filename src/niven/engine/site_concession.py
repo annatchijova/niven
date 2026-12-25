@@ -49,9 +49,10 @@ What this test can and can't distinguish, honestly:
 
 "Early" is defined as faster than the median plant time across every
 round with a plant *on that map*, in this dataset (53.606 s over 595
-Lotus plants; 53.189 s over 477 Haven plants, both computed in this
-project's own session) -- a data-derived split per map, not a guessed
-number, and not shared across maps even where two medians land close.
+Lotus plants; 53.189 s over 477 Haven plants; 57.578 s over 171 Split
+plants; 61.470 s over 141 Ascent plants, all computed in this project's
+own session) -- a data-derived split per map, not a guessed number, and
+not shared across maps even where two medians land close.
 """
 
 from __future__ import annotations
@@ -71,12 +72,16 @@ from niven.engine.zones import zone_for
 # maps' medians happen to land close (Lotus and Haven both round up to 54s,
 # independently, from different samples: 53.606s over 595 Lotus plants,
 # 53.189s over 477 Haven plants; Split rounds up to 58s, from 57.578s over
-# 171 plants). Pooled across patches per map. The 10.x/13.x comparison in
+# 171 plants; Ascent to 62s, from 61.470s over 141 plants -- the slowest of
+# the four, which is why copying another map's number would have mislabeled
+# roughly a third of its plants). Pooled across patches per map. The
+# 10.x/13.x comparison in
 # `docs/investigacion/dominio-hackathon-y-perfilamiento.md` §9.2 finds no
-# statistically detectable plant-time shift for Lotus or Haven; Split is
-# WARN because it has only 2 early vs. 4 late series and the team mix differs.
+# statistically detectable plant-time shift for Lotus or Haven; Split and
+# Ascent are WARN for having fewer than 3 series in one comparison group
+# (Split 2 early, Ascent 2 late) with a differing team mix.
 # Non-significance does not establish a stable game clock or tactical meta.
-MAP_EARLY_THRESHOLD_SECONDS = {"lotus": 54, "haven": 54, "split": 58}
+MAP_EARLY_THRESHOLD_SECONDS = {"lotus": 54, "haven": 54, "split": 58, "ascent": 62}
 MIN_ZONE_SAMPLE = 5  # below this, a zone's rate isn't worth testing at all
 SIGNIFICANT_P = Fraction(1, 20)  # alpha = 0.05, as an exact fraction
 

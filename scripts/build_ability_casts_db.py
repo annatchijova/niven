@@ -1,7 +1,7 @@
 """Populate the ability_casts table: utility casts for Cloud9/Cloud9 GC/Leviatan.
 
 Scans every series that has a game on any map `niven.engine.zones` has
-derived zone boundaries for (today: Lotus, Haven) -- `extract_casts_for_series`
+derived zone boundaries for -- `extract_casts_for_series`
 itself skips any round whose map isn't supported, so this script doesn't
 need to filter per map; it just needs to know which series are worth
 opening at all.

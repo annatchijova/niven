@@ -163,6 +163,53 @@ def _pooled_counts(con: duckdb.DuckDBPyConnection, team_name: str, maps: tuple[s
     return op_total, round_total
 
 
+def _per_map_breakdown(
+    con: duckdb.DuckDBPyConnection,
+    focus_team_name: str,
+    other_teams: list[str],
+    maps: tuple[str, ...],
+) -> tuple[dict, int, int]:
+    """Per-map focus-vs-field rates, plus how many maps run each direction.
+
+    A pooled rate can be significant while being driven by a single map --
+    or while running the *opposite* way on another map. The pooled number
+    alone cannot show that, so the breakdown travels inside the sealed
+    verdict rather than being left for a reader to recompute.
+    """
+    breakdown: dict[str, dict] = {}
+    higher = lower = 0
+    for map_name in maps:
+        focus_op, focus_total = _pooled_counts(con, focus_team_name, (map_name,))
+        field_op = field_total = 0
+        for team in other_teams:
+            op, total = _pooled_counts(con, team, (map_name,))
+            field_op += op
+            field_total += total
+
+        if not focus_total or not field_total:
+            direction = "no_rounds"
+        else:
+            focus_rate = Fraction(focus_op, focus_total)
+            field_rate = Fraction(field_op, field_total)
+            if focus_rate > field_rate:
+                direction = "focus_higher"
+                higher += 1
+            elif focus_rate < field_rate:
+                direction = "focus_lower"
+                lower += 1
+            else:
+                direction = "equal"
+
+        breakdown[map_name] = {
+            "focus_operator_rounds": focus_op,
+            "focus_total_rounds": focus_total,
+            "field_operator_rounds": field_op,
+            "field_total_rounds": field_total,
+            "direction": direction,
+        }
+    return breakdown, higher, lower
+
+
 def evaluate_pooled_buy_rate(
     con: duckdb.DuckDBPyConnection,
     focus_team_name: str,
@@ -188,6 +235,10 @@ def evaluate_pooled_buy_rate(
         op, total = _pooled_counts(con, team, maps)
         field_op += op
         field_total += total
+
+    per_map, maps_focus_higher, maps_focus_lower = _per_map_breakdown(
+        con, focus_team_name, other_teams, maps
+    )
 
     a, b = focus_op, focus_total - focus_op
     c, d = field_op, field_total - field_op
@@ -216,8 +267,16 @@ def evaluate_pooled_buy_rate(
         "field_rate": [str(rate_field.numerator), str(rate_field.denominator)],
         "p_value": [str(p_value.numerator), str(p_value.denominator)],
         "verdict": verdict,
+        "per_map": per_map,
+        "maps_focus_higher": maps_focus_higher,
+        "maps_focus_lower": maps_focus_lower,
+        "direction_holds_on_every_map": maps_focus_lower == 0 and maps_focus_higher > 0,
         "methodology_note": "this compares one team against the other two tracked teams only, "
         "not a league-wide field, and tests the single comparison that an informal three-map "
         "visual pattern already motivated -- read as suggestive pending a holdout map, not as "
         "independent confirmation",
+        "heterogeneity_note": "a pooled rate is not a per-map trait: `per_map` carries each "
+        "map's own focus-vs-field counts, and `direction_holds_on_every_map` is false whenever "
+        "at least one map runs the opposite way, in which case the pooled verdict describes an "
+        "aggregate that no single map reproduces on its own",
     }

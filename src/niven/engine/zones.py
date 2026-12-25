@@ -14,9 +14,15 @@ transfer between maps -- both are found by checking, per map:
   spans ~10400, with two gaps over 3000 units wide).
 - Split has only *two* clusters, not three: one dominant gap on `x`
   (7862.7 units) nearly 18x the next-largest gap (428.2, well within
-  normal within-cluster noise) -- the zone schema below supports any
-  number of clusters per map for exactly this reason, rather than
-  assuming every map has three sites the way the first two did.
+  normal within-cluster noise).
+- Ascent likewise has two, also on `x`: one gap of 7502.3 units, 27.3x
+  the next-largest (274.9). That split is present in all 8 patches and
+  all 8 team pairings in this dataset, so it is not an artifact of one
+  patch's geometry or one matchup's habits.
+
+The zone schema below supports any number of clusters per map for exactly
+this reason, rather than assuming every map has three sites the way the
+first two did.
 
 Every engine pools rounds across 8-15 distinct patches per map in this
 dataset (1-12 games per patch). Comparing patches 10.x with 13.x, the
@@ -44,6 +50,11 @@ method, results, and limits.
         gap:                    -842.03 .. 7020.71   (width 7862.74)
         cluster "east":  x in [ 7020.71,  8257.996]
 
+    Ascent (axis x, from 141 real plants):
+        cluster "west":  x in [-3986.95, -2342.02]
+        gap:                   -2342.02 .. 5160.30   (width 7502.32)
+        cluster "east":  x in [ 5160.30,  6858.00]
+
 Adding a map means deriving its own boundaries the same way (plot plant
 positions, find the axis with the wide range, find its largest gaps, and
 check how many of those gaps are actually large relative to the rest --
@@ -65,16 +76,28 @@ _HAVEN_MID_EAST = (2580.42456 + 5917.37109) / 2  # 4248.897825
 
 _SPLIT_WEST_EAST = (-842.0271 + 7020.71191) / 2  # 3089.342405
 
+_ASCENT_WEST_EAST = (-2342.02026 + 5160.29639) / 2  # 1409.138065
+
 _MAP_ZONES: dict[str, tuple[str, list[float], list[str]]] = {
     # axis, [ascending boundaries], [zone names, len(boundaries) + 1]
     "lotus": ("y", [_LOTUS_SOUTH_MID, _LOTUS_MID_NORTH], ["south", "mid", "north"]),
     "haven": ("x", [_HAVEN_WEST_MID, _HAVEN_MID_EAST], ["west", "mid", "east"]),
     "split": ("x", [_SPLIT_WEST_EAST], ["west", "east"]),
+    "ascent": ("x", [_ASCENT_WEST_EAST], ["west", "east"]),
 }
 
 
 def supported_maps() -> list[str]:
     return sorted(_MAP_ZONES)
+
+
+def map_axis(map_name: str) -> str:
+    """Return the coordinate a map's zones separate on, as derived above.
+
+    Raises `KeyError` for a map with no derived boundaries yet, so a caller
+    reading plant geometry cannot quietly pick the wrong coordinate.
+    """
+    return _MAP_ZONES[map_name][0]
 
 
 def zone_for(map_name: str, x: float, y: float) -> str:

@@ -182,12 +182,12 @@ def test_unsupported_map_is_skipped_not_misclassified(tmp_path):
         writer.writerow(["title", "series_id", "game_id", "game_number", "team_id", "team_name",
                           "side", "player_id", "player_name", "character_id", "character_name",
                           "participation_status", "session"])
-        writer.writerow(["val", "s1", "g_ascent", "1", "79", "Cloud9", "defender", "p1", "Alice",
+        writer.writerow(["val", "s1", "g_bind", "1", "79", "Cloud9", "defender", "p1", "Alice",
                           "omen", "omen", "active", "1"])
 
     envelopes = [
         {
-            "series_id": "s1", "game_id": "g_ascent", "grid_event_id": "e1", "in_grid": True,
+            "series_id": "s1", "game_id": "g_bind", "grid_event_id": "e1", "in_grid": True,
             "occurred_at": "2026-01-01T00:00:30.000Z", "player_id": "p1", "ability": "dark-cover",
             "interpolated": {"position": {"x": 0.0, "y": 0.0, "z": 0.0}}, "quality": "ok",
         },
@@ -200,7 +200,7 @@ def test_unsupported_map_is_skipped_not_misclassified(tmp_path):
         con,
         [
             GameInfo(
-                series_id="s1", game_id="g_ascent", map_name="ascent", patch="1.0",
+                series_id="s1", game_id="g_bind", map_name="bind", patch="1.0",
                 started_at="2026-01-01T00:00:00.000Z",
                 bounds_min_x=0, bounds_min_y=0, bounds_max_x=1, bounds_max_y=1,
             )
@@ -208,7 +208,7 @@ def test_unsupported_map_is_skipped_not_misclassified(tmp_path):
     )
     write_rounds(
         con,
-        [_round(1, "2026-01-01T00:00:00.000Z", "2026-01-01T00:01:00.000Z", game_id="g_ascent")],
+        [_round(1, "2026-01-01T00:00:00.000Z", "2026-01-01T00:01:00.000Z", game_id="g_bind")],
     )
 
     roster = load_roster(data_dir)

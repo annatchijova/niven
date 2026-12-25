@@ -18,8 +18,11 @@ from pathlib import Path
 import duckdb
 
 from niven.data.paths import niven_db_path
+from niven.engine.zones import map_axis, supported_maps
 
-MAP_AXES = {"lotus": "y", "haven": "x", "split": "x"}
+# Read per map from the single derivation in `niven.engine.zones`, so this
+# diagnostic cannot drift onto a coordinate the engines do not use.
+MAP_AXES = {map_name: map_axis(map_name) for map_name in supported_maps()}
 PERMUTATION_SEED = 20261211
 PERMUTATION_ITERATIONS = 20_000
 ALPHA = 0.05
@@ -111,8 +114,9 @@ def time_check_status(
 
 
 def load_samples(con: duckdb.DuckDBPyConnection) -> list[PlantSample]:
+    map_placeholders = ", ".join("?" for _ in MAP_AXES)
     rows = con.execute(
-        """
+        f"""
         SELECT lower(g.map_name), g.patch, r.series_id, r.game_id,
                r.focus_team_name, r.opponent_team_name, r.plant_x, r.plant_y,
                date_diff(
@@ -122,7 +126,7 @@ def load_samples(con: duckdb.DuckDBPyConnection) -> list[PlantSample]:
                ) / 1000.0
         FROM games g
         JOIN rounds r USING (game_id)
-        WHERE lower(g.map_name) IN (?, ?, ?)
+        WHERE lower(g.map_name) IN ({map_placeholders})
           AND r.plant_occurred_at IS NOT NULL
         ORDER BY lower(g.map_name), g.patch, r.series_id, r.game_id, r.round_number
         """,

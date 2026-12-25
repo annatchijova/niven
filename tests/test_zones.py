@@ -1,4 +1,4 @@
-from niven.engine.zones import lotus_zone, supported_maps, zone_for
+from niven.engine.zones import lotus_zone, map_axis, supported_maps, zone_for
 
 
 def test_three_observed_clusters_classify_correctly():
@@ -32,12 +32,23 @@ def test_split_has_only_two_clusters_not_three():
     assert zone_for("split", x=8257.996, y=0.0) == "east"
 
 
+def test_ascent_has_two_clusters_on_x_like_split_not_three():
+    assert zone_for("ascent", x=-3986.95, y=0.0) == "west"
+    assert zone_for("ascent", x=-2342.02, y=99999.0) == "west"
+    assert zone_for("ascent", x=5160.30, y=-99999.0) == "east"
+    assert zone_for("ascent", x=6858.00, y=0.0) == "east"
+
+
 def test_unknown_map_raises_rather_than_guessing():
     import pytest
 
+    # Bind has rounds in this dataset but no derived boundaries yet.
     with pytest.raises(KeyError):
-        zone_for("ascent", x=0.0, y=0.0)
+        zone_for("bind", x=0.0, y=0.0)
+
+    with pytest.raises(KeyError):
+        map_axis("bind")
 
 
-def test_supported_maps_lists_all_three():
-    assert supported_maps() == ["haven", "lotus", "split"]
+def test_supported_maps_lists_every_map_with_derived_boundaries():
+    assert supported_maps() == ["ascent", "haven", "lotus", "split"]
