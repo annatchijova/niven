@@ -27,6 +27,16 @@ transfer between maps -- both are found by checking, per map:
   within-cluster spacing. Bind and Pearl separate on `y` (their `x` spans
   only ~2100 and ~2800 units); Icebox separates on `x` (its `y` spans
   ~3150).
+- Fracture, Sunset, Corrode, Abyss, and Summit are two-cluster maps too,
+  at 14.4x to 20.4x, again with both sides represented in every patch and
+  every pairing. Three of them rest on a thinner sample than the rest of
+  this table -- 59, 52, and 48 plants for Corrode, Abyss, and Summit --
+  which is enough to locate a gap that wide but not enough to say anything
+  about structure *within* either cluster. Fracture, Sunset, and Summit
+  separate on `y`; Corrode and Abyss on `x`.
+- Breeze stays out: 24 plants is too few to derive a boundary from, so
+  `zone_for` raises for it rather than guessing one. Being absent from
+  this table is the honest state, not an omission to be filled in.
 
 The zone schema below supports any number of clusters per map for exactly
 this reason, rather than assuming every map has three sites the way the
@@ -78,6 +88,31 @@ method, results, and limits.
         gap:                   -6490.26 ..  403.87   (width 6894.13)
         cluster "east":  x in [  403.87,  1925.33]
 
+    Fracture (axis y, from 111 real plants):
+        cluster "south": y in [-6601.99, -5007.48]
+        gap:                   -5007.48 .. 3529.40   (width 8536.89)
+        cluster "north": y in [ 3529.40,  4652.03]
+
+    Sunset (axis y, from 88 real plants):
+        cluster "south": y in [-5193.83, -3834.93]
+        gap:                   -3834.93 .. 3407.15   (width 7242.08)
+        cluster "north": y in [ 3407.15,  4774.88]
+
+    Corrode (axis x, from 59 real plants):
+        cluster "west":  x in [-4332.93, -3357.64]
+        gap:                   -3357.64 .. 3712.17   (width 7069.81)
+        cluster "east":  x in [ 3712.17,  5057.98]
+
+    Abyss (axis x, from 52 real plants):
+        cluster "west":  x in [-5933.00, -4040.49]
+        gap:                   -4040.49 .. 4249.02   (width 8289.51)
+        cluster "east":  x in [ 4249.02,  4945.61]
+
+    Summit (axis y, from 48 real plants):
+        cluster "south": y in [  142.01,  1658.00]
+        gap:                    1658.00 .. 10907.05  (width 9249.05)
+        cluster "north": y in [10907.05, 12157.99]
+
 Adding a map means deriving its own boundaries the same way (plot plant
 positions, find the axis with the wide range, find its largest gaps, and
 check how many of those gaps are actually large relative to the rest --
@@ -105,6 +140,12 @@ _BIND_SOUTH_NORTH = (-4152.31836 + 1701.91467) / 2  # -1225.201845
 _PEARL_SOUTH_NORTH = (-3228.13965 + 4085.57886) / 2  # 428.719605
 _ICEBOX_WEST_EAST = (-6490.26416 + 403.870514) / 2  # -3043.196823
 
+_FRACTURE_SOUTH_NORTH = (-5007.48389 + 3529.40356) / 2  # -739.040165
+_SUNSET_SOUTH_NORTH = (-3834.93188 + 3407.14917) / 2  # -213.891355
+_CORRODE_WEST_EAST = (-3357.64 + 3712.17017) / 2  # 177.265085
+_ABYSS_WEST_EAST = (-4040.49194 + 4249.01953) / 2  # 104.263795
+_SUMMIT_SOUTH_NORTH = (1657.99854 + 10907.0498) / 2  # 6282.524170
+
 _MAP_ZONES: dict[str, tuple[str, list[float], list[str]]] = {
     # axis, [ascending boundaries], [zone names, len(boundaries) + 1]
     "lotus": ("y", [_LOTUS_SOUTH_MID, _LOTUS_MID_NORTH], ["south", "mid", "north"]),
@@ -114,6 +155,11 @@ _MAP_ZONES: dict[str, tuple[str, list[float], list[str]]] = {
     "bind": ("y", [_BIND_SOUTH_NORTH], ["south", "north"]),
     "pearl": ("y", [_PEARL_SOUTH_NORTH], ["south", "north"]),
     "icebox": ("x", [_ICEBOX_WEST_EAST], ["west", "east"]),
+    "fracture": ("y", [_FRACTURE_SOUTH_NORTH], ["south", "north"]),
+    "sunset": ("y", [_SUNSET_SOUTH_NORTH], ["south", "north"]),
+    "corrode": ("x", [_CORRODE_WEST_EAST], ["west", "east"]),
+    "abyss": ("x", [_ABYSS_WEST_EAST], ["west", "east"]),
+    "summit": ("y", [_SUMMIT_SOUTH_NORTH], ["south", "north"]),
 }
 
 

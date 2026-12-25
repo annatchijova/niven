@@ -94,7 +94,15 @@ def test_evaluate_flags_an_off_economy_operator_buy_and_counts_zones():
 
     assert verdict["total_rounds"] == 3
     assert verdict["n_operator_rounds"] == 2
-    assert verdict["off_economy_buys"] == [{"game_id": "g1", "round_number": 2, "buy_type": "eco"}]
+    assert verdict["off_economy_buys"] == [
+        {
+            "game_id": "g1",
+            "round_number": 2,
+            "buy_type": "eco",
+            "loadout_value": 3000,
+            "credits_below_full_buy": 12000,
+        }
+    ]
     assert verdict["held_zone_counts"]["counts"] == {"south": 1, "north": 1}
     assert verdict["held_zone_counts"]["descriptive_only"] is True
     assert seal(verdict) == seal(verdict)
@@ -261,3 +269,30 @@ def test_pooled_rate_excludes_nothing_when_both_sides_played_everything():
 
     assert verdict["maps_excluded_no_rounds"] == []
     assert verdict["maps_pooled"] == supported_maps()
+
+
+def test_a_buy_just_under_the_full_buy_line_is_flagged_with_its_margin():
+    """A near-full buy and a genuine save round must not render identically.
+
+    FULL_BUY_MIN is a rough, uncalibrated constant, so the distance from it
+    is part of the observation -- without it a reader cannot tell a
+    threshold artifact from a discipline failure.
+    """
+    con = duckdb.connect(":memory:")
+    con.execute(_SCHEMA)
+    write_games(con, [_game()])
+    write_rounds(
+        con,
+        [
+            _round(1, loadout_value=14400, op_y=-5000.0),  # 600 under the line
+            _round(2, loadout_value=2800, op_y=-5000.0),  # a real save round
+        ],
+    )
+
+    flags = evaluate(con, "TestTeam")["off_economy_buys"]
+
+    by_round = {flag["round_number"]: flag for flag in flags}
+    assert by_round[1]["buy_type"] == "force_buy"
+    assert by_round[1]["credits_below_full_buy"] == 600
+    assert by_round[2]["buy_type"] == "eco"
+    assert by_round[2]["credits_below_full_buy"] == 12200

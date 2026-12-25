@@ -85,7 +85,7 @@ from fractions import Fraction
 import duckdb
 
 from niven.engine.exact_stats import fisher_exact_two_sided
-from niven.engine.site_concession import buy_type
+from niven.engine.site_concession import FULL_BUY_MIN, buy_type
 from niven.engine.zones import supported_maps, zone_for
 
 # The only "field" available for this comparison: our own three tracked
@@ -100,6 +100,7 @@ class OperatorRound:
     game_id: str
     round_number: int
     buy_type: str
+    loadout_value: int | None
     zone: str | None  # None when the holder's position wasn't recorded
 
 
@@ -131,6 +132,7 @@ def _fetch_operator_rounds(
             game_id=game_id,
             round_number=round_number,
             buy_type=buy_type(loadout_value),
+            loadout_value=loadout_value,
             zone=zone_for(map_name, op_x, op_y) if op_y is not None else None,
         )
         for game_id, round_number, loadout_value, op_x, op_y in rows
@@ -147,8 +149,21 @@ def evaluate(con: duckdb.DuckDBPyConnection, focus_team_name: str, map_name: str
     """
     total_rounds, operator_rounds = _fetch_operator_rounds(con, focus_team_name, map_name)
 
+    # Each flag carries its own distance from the full-buy line. FULL_BUY_MIN is
+    # a rough, uncalibrated constant (see `site_concession`), so a buy 600
+    # credits under it and a buy on a genuine save round are not the same
+    # observation, and a flag list that renders them identically invites a
+    # reader to treat a threshold artifact as a discipline failure.
     off_economy_buys = [
-        {"game_id": r.game_id, "round_number": r.round_number, "buy_type": r.buy_type}
+        {
+            "game_id": r.game_id,
+            "round_number": r.round_number,
+            "buy_type": r.buy_type,
+            "loadout_value": r.loadout_value,
+            "credits_below_full_buy": (
+                FULL_BUY_MIN - r.loadout_value if r.loadout_value is not None else None
+            ),
+        }
         for r in operator_rounds
         if r.buy_type != "full_buy"
     ]

@@ -51,10 +51,11 @@ What this test can and can't distinguish, honestly:
 round with a plant *on that map*, in this dataset (53.606 s over 595
 Lotus plants; 53.189 s over 477 Haven plants; 57.578 s over 171 Split
 plants; 61.470 s over 141 Ascent plants; 60.305 s over 136 Bind plants;
-56.802 s over 162 Pearl plants; 52.375 s over 109 Icebox plants, all
-computed in this project's own session) -- a data-derived split per map,
-not a guessed number, and not shared across maps even where two medians
-land close.
+56.802 s over 162 Pearl plants; 52.375 s over 109 Icebox plants; and
+52.308 s, 55.042 s, 61.152 s, 45.996 s and 48.225 s over Fracture's 111,
+Sunset's 88, Corrode's 59, Abyss's 52 and Summit's 48, all computed in
+this project's own session) -- a data-derived split per map, not a guessed
+number, and not shared across maps even where two medians land close.
 """
 
 from __future__ import annotations
@@ -76,17 +77,21 @@ from niven.engine.zones import zone_for
 # 53.189s over 477 Haven plants; Split rounds up to 58s, from 57.578s over
 # 171 plants; Ascent to 62s, from 61.470s over 141 plants; Bind to 61s from
 # 60.305s over 136; Pearl to 57s from 56.802s over 162; Icebox to 53s from
-# 52.375s over 109). The spread across these seven maps is 9 seconds, wide
-# enough that copying one map's number onto another would have mislabeled a
-# large share of its plants -- Ascent, the slowest, against Icebox, the
-# fastest, disagree on roughly a third of theirs. Pooled across patches per
-# map. The 10.x/13.x comparison in
+# 52.375s over 109; Fracture 53s from 52.308s over 111; Sunset 56s from
+# 55.042s over 88; Corrode 62s from 61.152s over 59; Abyss 46s from 45.996s
+# over 52; Summit 49s from 48.225s over 48). The spread across these twelve
+# maps is 16 seconds -- Abyss at 46s against Ascent and Corrode at 62s --
+# wide enough that copying one map's number onto another would have
+# mislabeled a large share of its plants. Pooled across patches per map. The
+# 10.x/13.x comparison in
 # `docs/investigacion/dominio-hackathon-y-perfilamiento.md` §9.2 finds no
 # statistically detectable plant-time shift for Lotus or Haven; Split and
 # Ascent are WARN for having fewer than 3 series in one comparison group
-# (Split 2 early, Ascent 2 late) with a differing team mix. Bind, Pearl, and
-# Icebox have no 13.x games at all, so that comparison cannot run on them --
-# an untested assumption, not a passed check.
+# (Split 2 early, Ascent 2 late) with a differing team mix. Bind, Pearl,
+# Icebox, Fracture, and Corrode have no 13.x games at all, and Sunset,
+# Abyss, and Summit have too few, so that comparison cannot run on them --
+# an untested assumption, not a passed check. The last three thresholds also
+# rest on under 60 plants each (Corrode 59, Abyss 52, Summit 48).
 # Non-significance does not establish a stable game clock or tactical meta.
 MAP_EARLY_THRESHOLD_SECONDS = {
     "lotus": 54,
@@ -96,6 +101,11 @@ MAP_EARLY_THRESHOLD_SECONDS = {
     "bind": 61,
     "pearl": 57,
     "icebox": 53,
+    "fracture": 53,
+    "sunset": 56,
+    "corrode": 62,
+    "abyss": 46,
+    "summit": 49,
 }
 MIN_ZONE_SAMPLE = 5  # below this, a zone's rate isn't worth testing at all
 SIGNIFICANT_P = Fraction(1, 20)  # alpha = 0.05, as an exact fraction

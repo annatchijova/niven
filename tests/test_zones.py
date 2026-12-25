@@ -42,8 +42,9 @@ def test_ascent_has_two_clusters_on_x_like_split_not_three():
 def test_unknown_map_raises_rather_than_guessing():
     import pytest
 
-    # Breeze has rounds in this dataset but only 24 plants -- too few to
-    # derive a boundary from, so it stays unsupported rather than guessed.
+    # Breeze is the one map in this dataset left unsupported on purpose: 24
+    # plants is too few to derive a boundary from, so it raises rather than
+    # being guessed into a shape the data cannot show.
     with pytest.raises(KeyError):
         zone_for("breeze", x=0.0, y=0.0)
 
@@ -53,13 +54,18 @@ def test_unknown_map_raises_rather_than_guessing():
 
 def test_supported_maps_lists_every_map_with_derived_boundaries():
     assert supported_maps() == [
+        "abyss",
         "ascent",
         "bind",
+        "corrode",
+        "fracture",
         "haven",
         "icebox",
         "lotus",
         "pearl",
         "split",
+        "summit",
+        "sunset",
     ]
 
 
