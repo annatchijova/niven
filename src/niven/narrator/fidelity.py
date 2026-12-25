@@ -87,6 +87,43 @@ _SIGNIFICANCE_KEYWORDS = [
 ]
 _SENTENCE_SPLIT = re.compile(r"[.\n]")
 
+# A negated significance word is a null result stated correctly, not an
+# overclaim: "tampoco hay diferencia significativa" and "wasn't significant"
+# both contain the keyword while asserting its opposite. Without this, the
+# check rejects truthful narration -- observed against a hosted model, which
+# described an ABSTAIN game as "tampoco hay diferencia significativa" and was
+# flagged for it, contradicting this module's own documented behaviour.
+#
+# The trade-off is deliberate and stated: a negated *overclaim* ("no se puede
+# descartar que north sea significativa") now slips through. Failing open on
+# that rare construction beats rejecting every correctly-worded null result,
+# because a gate that rejects valid work is a gate maintainers learn to ignore.
+_NEGATION_MARKERS = [
+    "tampoco",
+    "sin diferencia",
+    "sin evidencia",
+    "no hay",
+    "no se",
+    "no es",
+    "no son",
+    "no fue",
+    "no resulta",
+    "no significativ",
+    "not significant",
+    "no significant",
+    "nothing significant",
+    "wasn't",
+    "was not",
+    "isn't",
+    "is not",
+    "ningun",
+    "ningún",
+]
+
+
+def _denies_significance(sentence_lower: str) -> bool:
+    return any(marker in sentence_lower for marker in _NEGATION_MARKERS)
+
 
 def check_no_invented_hits(verdict: dict, narrated_text: str) -> FidelityResult:
     """Flags a sentence that claims significance for a zone with no matching hit.
@@ -101,12 +138,15 @@ def check_no_invented_hits(verdict: dict, narrated_text: str) -> FidelityResult:
     this function exists to close.
 
     Heuristic and sentence-scoped, not a general claim-verifier: it flags
-    a sentence that pairs a non-hit zone name with a significance keyword.
-    A sentence that discusses a non-hit zone *without* claiming
-    significance for it ("north wasn't distinguishable from chance") is
-    not flagged -- this only catches the specific shape of overclaim this
-    project actually observed, not every way a model could misdescribe
-    a null result.
+    a sentence that pairs a non-hit zone name with an *asserted*
+    significance keyword. A sentence that discusses a non-hit zone without
+    claiming significance for it ("north wasn't distinguishable from
+    chance", "tampoco hay diferencia significativa") is not flagged -- see
+    `_NEGATION_MARKERS`, which exists because an earlier version promised
+    that in this docstring and did not implement it, and consequently
+    rejected a truthful narration of an ABSTAIN game. This catches the
+    specific shape of overclaim this project actually observed, not every
+    way a model could misdescribe a null result.
     """
     hit_zones = {
         finding["longest_streak_zone"]
@@ -120,7 +160,7 @@ def check_no_invented_hits(verdict: dict, narrated_text: str) -> FidelityResult:
     for sentence in _SENTENCE_SPLIT.split(narrated_text):
         sentence_lower = sentence.lower()
         has_significance_word = any(kw in sentence_lower for kw in _SIGNIFICANCE_KEYWORDS)
-        if not has_significance_word:
+        if not has_significance_word or _denies_significance(sentence_lower):
             continue
         for zone in non_hit_zones:
             if _mentions_zone(sentence, zone) and not any(
@@ -181,6 +221,54 @@ def check_zone_repetition_fidelity(verdict: dict, narrated_text: str) -> Fidelit
     return FidelityResult(ok=not issues, issues=issues)
 
 
+# "p", then an optional -valor/-value, then an optional connector, then the
+# number. Anchored on `p` with a word boundary so a stray "p" inside another
+# word can't start a match, and deliberately narrow: this only looks at
+# figures the prose *presents as a p-value*, never at counts, rates, or
+# thresholds, which are legitimately other numbers.
+_QUOTED_P_VALUE = re.compile(
+    r"\bp(?:[-\s]?(?:valor|value))?\s*(?:de|of)?\s*[=:≈~]?\s*"
+    r"(\d+\.\d+(?:[eE][+-]?\d+)?)",
+    re.IGNORECASE,
+)
+
+
+def check_quoted_p_values(verdict: dict, narrated_text: str) -> FidelityResult:
+    """Every figure the prose presents as a p-value must be one the verdict carries.
+
+    This is the check that would have caught, automatically, the failure
+    that prompted it. Narrating a `utility_zone_bias` verdict through a
+    hosted model, the prose reported "p-valor de 0.194" for a zone whose
+    sealed p-value is 1.196e-06, and 0.600 and 0.399 for two more -- three
+    fabricated figures, each paired with the *correct* verdict label, so
+    nothing keyed on labels or zone names would notice. The root cause was
+    upstream (`niven.narrator.display` matched no field for this engine's
+    shape, so the prompt's decimal block was empty while the instructions
+    still pointed at it, leaving the model a hundred-digit fraction to
+    divide by hand). That is fixed, but a prompt bug being the cause is
+    exactly why the output needs its own check: the next cause will be
+    different.
+
+    Compares against `p_value_annotations`' display readings, since those
+    are what the prompt hands the model and what it is told to quote.
+    Silence is not flagged -- a narration that mentions no p-value at all
+    passes, same as the other checks here.
+    """
+    from niven.narrator.display import p_value_annotations
+
+    allowed = {reading.lower() for reading in p_value_annotations(verdict).values()}
+
+    issues = []
+    for match in _QUOTED_P_VALUE.finditer(narrated_text):
+        quoted = match.group(1)
+        if quoted.lower() not in allowed:
+            issues.append(
+                f"narration presents {quoted!r} as a p-value, which is not among the "
+                f"verdict's sealed readings {sorted(allowed)}"
+            )
+    return FidelityResult(ok=not issues, issues=issues)
+
+
 class NarrationFidelityError(RuntimeError):
     def __init__(self, result: FidelityResult) -> None:
         super().__init__("; ".join(result.issues))
@@ -190,10 +278,20 @@ class NarrationFidelityError(RuntimeError):
 class VerifiedNarrator:
     """Wraps any Narrator; raises instead of returning a narration that fails the check.
 
-    Only `zone_repetition` verdicts are checked today -- that's the only
-    question type this module has a fidelity rule for. Any other
-    `question` passes through unchecked, which is a scope limit, not a
-    silent guarantee that other question types are fine.
+    The zone- and streak-level rules are `zone_repetition`-shaped and are
+    applied only to that question: `check_no_invented_hits` reads hits out
+    of `verdict["games"]` with verdict "evidence_of_clustering", so running
+    it against another engine's payload would find no hits, treat every
+    zone as a non-hit, and flag truthful sentences. That is a real trap --
+    this project walked into it once while auditing its own narrator -- so
+    the dispatch below is deliberate and the scope limit is not an
+    oversight.
+
+    `check_quoted_p_values` is question-agnostic by construction (it
+    compares against whatever readings the verdict carries) and so runs for
+    every question type that has any. A `question` with no rule at all
+    still passes through unchecked, which remains a scope limit rather
+    than a guarantee.
     """
 
     def __init__(self, inner) -> None:
@@ -201,10 +299,10 @@ class VerifiedNarrator:
 
     def narrate(self, verdict: dict, seal: dict, language: str = "es") -> str:
         text = self._inner.narrate(verdict, seal, language)
+        issues = check_quoted_p_values(verdict, text).issues
         if verdict.get("question") == "zone_repetition":
-            hits_result = check_zone_repetition_fidelity(verdict, text)
-            invented_result = check_no_invented_hits(verdict, text)
-            issues = hits_result.issues + invented_result.issues
-            if issues:
-                raise NarrationFidelityError(FidelityResult(ok=False, issues=issues))
+            issues += check_zone_repetition_fidelity(verdict, text).issues
+            issues += check_no_invented_hits(verdict, text).issues
+        if issues:
+            raise NarrationFidelityError(FidelityResult(ok=False, issues=issues))
         return text

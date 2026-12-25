@@ -20,30 +20,80 @@ from fractions import Fraction
 
 
 def decimal_reading(numerator: str, denominator: str, digits: int = 4) -> str:
-    """Round an exact [numerator, denominator] pair to a display decimal."""
+    """Round an exact [numerator, denominator] pair to a display decimal.
+
+    Below the resolution of `digits` the reading switches to scientific
+    notation instead of flattening to "0.0000". That matters now that the
+    strongest results in this dataset sit at 1e-06 and 1e-12: rendering them
+    as 0.0000 reads as *exactly zero*, which is both wrong and the kind of
+    wrong a coach would repeat out loud. A nonzero p-value must never be
+    displayed as zero.
+    """
     value = Fraction(int(numerator), int(denominator))
+    if value != 0 and abs(value) < Fraction(1, 10**digits):
+        return f"{float(value):.{digits}e}"
     return f"{float(value):.{digits}f}"
 
 
-_GROUPED_FIELDS = (
-    ("zones", "fisher_p_value"),  # niven.engine.site_concession
-    ("games", "p_value"),  # niven.engine.zone_repetition
-)
+# Any field whose name is one of these, holding a [numerator, denominator]
+# pair, is a p-value worth a display decimal -- whatever engine produced it
+# and whatever it is grouped under.
+_P_VALUE_FIELDS = frozenset({"p_value", "fisher_p_value"})
+
+
+def _is_fraction_pair(value: object) -> bool:
+    return (
+        isinstance(value, (list, tuple))
+        and len(value) == 2
+        and all(isinstance(part, str) and part.lstrip("-").isdigit() for part in value)
+    )
+
+
+def _walk(node: object, unit_id: str, found: list[tuple[str, list[str]]]) -> None:
+    """Collect every (unit id, fraction pair) a verdict carries, at any depth."""
+    if isinstance(node, dict):
+        for key in sorted(node):
+            value = node[key]
+            if key in _P_VALUE_FIELDS and _is_fraction_pair(value):
+                found.append((unit_id, list(value)))
+            else:
+                # A dict's own key names whatever is inside it, so a pair found
+                # under `zones -> east -> p_value` is labelled "east".
+                _walk(value, key, found)
+    elif isinstance(node, (list, tuple)):
+        for item in node:
+            _walk(item, unit_id, found)
 
 
 def p_value_annotations(verdict: dict) -> dict[str, str]:
-    """group key (zone name, or game id) -> decimal reading of its exact p-value.
+    """unit id (zone name, game id, ...) -> decimal reading of its exact p-value.
 
-    Different hypothesis engines group their per-unit findings under
-    different keys ("zones" for site_concession, "games" for
-    zone_repetition) and name the field itself differently
-    ("fisher_p_value" vs "p_value") -- both are walked here so the narrator
-    doesn't need one annotation function per question type.
+    This walks the whole payload rather than matching a list of known
+    (group, field) pairs, and that is a deliberate correction: the previous
+    allowlist knew `("zones", "fisher_p_value")` for `site_concession` and
+    `("games", "p_value")` for `zone_repetition`, and therefore silently
+    matched *nothing* for `utility`, which groups under "zones" but names the
+    field "p_value". A whole engine's p-values got no decimal reading, while
+    the prompt went on instructing the model to use a decimal block that was
+    not there -- so a live model divided a hundred-digit fraction by hand and
+    reported p=0.194 for a figure whose real value is 1.196e-06. Confirmed
+    against a hosted model, not hypothesised.
+
+    An allowlist fails closed-looking and open-acting: it degrades silently
+    and the caller cannot tell an engine with no p-values from an engine whose
+    shape it does not recognise. Walking every field removes the class, so a
+    future engine with a third shape is annotated without anyone remembering
+    to register it.
     """
+    found: list[tuple[str, list[str]]] = []
+    _walk(verdict, "p_value", found)
+
+    # A unit id appearing twice would silently drop one reading, so disambiguate
+    # rather than overwrite. Deterministic: `_walk` visits keys in sorted order.
+    seen: dict[str, int] = {}
     annotations: dict[str, str] = {}
-    for group_key, field_name in _GROUPED_FIELDS:
-        for unit_id, finding in verdict.get(group_key, {}).items():
-            pair = finding.get(field_name)
-            if pair is not None:
-                annotations[unit_id] = decimal_reading(pair[0], pair[1])
+    for unit_id, pair in found:
+        seen[unit_id] = seen.get(unit_id, 0) + 1
+        label = unit_id if seen[unit_id] == 1 else f"{unit_id} ({seen[unit_id]})"
+        annotations[label] = decimal_reading(pair[0], pair[1])
     return annotations

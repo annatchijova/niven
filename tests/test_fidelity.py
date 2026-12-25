@@ -4,6 +4,7 @@ from niven.narrator.fidelity import (
     NarrationFidelityError,
     VerifiedNarrator,
     check_no_invented_hits,
+    check_quoted_p_values,
     check_zone_repetition_fidelity,
 )
 
@@ -132,3 +133,97 @@ def test_other_question_types_pass_through_unchecked():
     verdict = {"question": "site_concession"}
     text = VerifiedNarrator(FakeNarrator()).narrate(verdict, {"sha256": "x"})
     assert text == "anything at all"
+
+
+def test_quoted_p_value_check_catches_a_fabricated_figure():
+    """The exact failure a hosted model produced, reduced to a fixture.
+
+    Every verdict label in this sentence is correct; only the number is
+    invented -- which is why nothing keyed on labels or zone names noticed.
+    """
+    verdict = {
+        "question": "utility_zone_bias",
+        "zones": {"east": {"p_value": ["1196", "1000000000"], "verdict": "avoided_vs_field"}},
+    }
+    narration = "Zona east: Cloud9 evitó significativamente east (p-valor de 0.194)."
+
+    result = check_quoted_p_values(verdict, narration)
+
+    assert result.ok is False
+    assert "0.194" in result.issues[0]
+
+
+def test_quoted_p_value_check_accepts_the_sealed_reading_verbatim():
+    verdict = {
+        "question": "utility_zone_bias",
+        "zones": {"east": {"p_value": ["1196", "1000000000"]}},
+    }
+
+    for narration in (
+        "Zona east: p ≈ 1.1960e-06, por debajo del umbral.",
+        "Zone east had a p-value of 1.1960e-06.",
+        "east (p=1.1960e-06)",
+    ):
+        assert check_quoted_p_values(verdict, narration).ok is True, narration
+
+
+def test_quoted_p_value_check_ignores_counts_rates_and_thresholds():
+    """Only figures the prose presents *as* a p-value are checked."""
+    verdict = {"question": "utility_zone_bias", "zones": {"east": {"p_value": ["1", "8"]}}}
+    narration = (
+        "Zona east: 246 casts propios de 1415, contra 1869 de 8090 del campo "
+        "(17.4% frente a 23.1%), umbral corregido 1/60. El p-valor es 0.1250."
+    )
+
+    assert check_quoted_p_values(verdict, narration).ok is True
+
+
+def test_a_narration_mentioning_no_p_value_passes():
+    verdict = {"question": "utility_zone_bias", "zones": {"east": {"p_value": ["1", "8"]}}}
+
+    assert check_quoted_p_values(verdict, "Cloud9 evitó east.").ok is True
+
+
+def test_verified_narrator_checks_quoted_p_values_for_any_question_type():
+    """The zone/streak rules stay zone_repetition-scoped; this one does not."""
+    verdict = {
+        "question": "utility_zone_bias",
+        "zones": {"east": {"p_value": ["1196", "1000000000"]}},
+    }
+
+    class _FabricatingNarrator:
+        def narrate(self, verdict, seal, language="es"):
+            return "Zona east: p-valor de 0.194."
+
+    with pytest.raises(NarrationFidelityError):
+        VerifiedNarrator(_FabricatingNarrator()).narrate(verdict, {"sha256": "x"})
+
+
+def test_a_correctly_worded_null_result_is_not_flagged_as_an_overclaim():
+    """Real sentences a hosted model produced for an all-ABSTAIN verdict.
+
+    Each contains a significance keyword while asserting its opposite. An
+    earlier version flagged these, rejecting truthful narration -- and the
+    docstring already promised it would not.
+    """
+    verdict = {"question": "zone_repetition", "games": {}}
+
+    for sentence in (
+        (
+            "En la secuencia mid, south, north, north (6 plantas), tampoco hay "
+            "diferencia significativa respecto a lo esperado al azar."
+        ),
+        "La zona norte no es significativa en esta partida.",
+        "Zone mid was not significant against chance.",
+        "No hay evidencia significativa de clustering en mid.",
+    ):
+        result = check_no_invented_hits(verdict, sentence)
+        assert result.ok is True, f"false positive on: {sentence}"
+
+
+def test_an_asserted_overclaim_is_still_flagged():
+    """The failure the check was built for must keep failing."""
+    verdict = {"question": "zone_repetition", "games": {}}
+    narration = "Otro ejemplo fue con la zona norte, que se repitió de manera significativa."
+
+    assert check_no_invented_hits(verdict, narration).ok is False
