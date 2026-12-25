@@ -36,9 +36,32 @@ engine) -- out of scope here, not silently assumed away.
 **Pooled across maps, the floor clears -- for one specific, already-
 observed comparison.** A single map's Operator sample is too thin (above),
 but pooling the same team's rounds across every map tested gives real
-volume: Cloud9 GC bought one in 43 of 272 rounds across Lotus, Haven, and
-Split (15.8%), against 133 of 1433 for Cloud9 and Leviatan combined
-(9.3%) -- p~=0.0022, comfortably significant even unadjusted.
+volume: Cloud9 GC bought one in 58 of 332 rounds (17.5%) against 205 of
+1825 for Cloud9 and Leviatan combined (11.2%) -- p~=0.0025, comfortably
+significant even unadjusted.
+
+Two things qualify that number, both of which only became visible once
+maps beyond the original three were added, and both of which the sealed
+verdict now carries rather than leaving to a reader to recompute:
+
+- The pooled rate is not homogeneous. Cloud9 GC runs *lower* than the
+  field on Haven while running higher on four other maps, and it plays
+  44% of its rounds on Lotus, the one map where the field almost never
+  buys an Operator (2.4%, against 17.9% on Ascent). `per_map` and
+  `direction_holds_on_every_map` say so in the payload; for this team the
+  flag is false, so the pooled verdict describes an aggregate that no
+  single map reproduces on its own.
+- Maps only one side has played are excluded from the pooled counts
+  (`maps_excluded_no_rounds`). Cloud9 GC has no Bind or Icebox rounds at
+  all, and pooling the field's rounds there compared two different map
+  portfolios. Exclusion is decided by data availability, never by the
+  result; here it moved p from 0.0079 to 0.0025, which is stated plainly
+  because a restriction that helps the claim is the one worth checking.
+
+Ascent, added as the holdout this comparison was waiting for, came back
+ABSTAIN (4/21 vs 40/224, p=1.0) -- but with no power to do anything else:
+against that field nothing below 8 of 21 reaches p<0.05, while the claimed
+rate predicts about 3. That ABSTAIN is "undecided", not "refuted".
 
 Said plainly, because it matters for how much to trust that number: this
 wasn't a pre-registered hypothesis tested once. It's a rate that stood
@@ -228,17 +251,34 @@ def evaluate_pooled_buy_rate(
         raise ValueError(f"no field defined for {focus_team_name!r}; tracked teams are {_TRACKED_TEAMS}")
     maps = maps or tuple(supported_maps())
 
-    focus_op, focus_total = _pooled_counts(con, focus_team_name, maps)
     other_teams = [t for t in _TRACKED_TEAMS if t != focus_team_name]
-    field_op = field_total = 0
-    for team in other_teams:
-        op, total = _pooled_counts(con, team, maps)
-        field_op += op
-        field_total += total
-
     per_map, maps_focus_higher, maps_focus_lower = _per_map_breakdown(
         con, focus_team_name, other_teams, maps
     )
+
+    # Pool only the maps where both sides actually have rounds. A map the
+    # focus team never played contributes field rounds against a focus
+    # denominator of zero, which silently compares two different map
+    # portfolios -- and map choice is itself one of the strongest drivers of
+    # Operator rate in this data (the field buys one on 2.4% of Lotus rounds
+    # and 17.9% of Ascent rounds). Which maps drop out is decided by data
+    # availability alone, never by the result: for Cloud9 GC this drops Bind
+    # and Icebox, and it moves the pooled p-value *toward* significance
+    # (0.0079 -> 0.0025), which is said here precisely because a restriction
+    # that helps the claim is the kind a reader should get to check.
+    pooled_maps = tuple(
+        map_name
+        for map_name, counts in per_map.items()
+        if counts["focus_total_rounds"] and counts["field_total_rounds"]
+    )
+    excluded_maps = [map_name for map_name in per_map if map_name not in pooled_maps]
+
+    focus_op, focus_total = _pooled_counts(con, focus_team_name, pooled_maps)
+    field_op = field_total = 0
+    for team in other_teams:
+        op, total = _pooled_counts(con, team, pooled_maps)
+        field_op += op
+        field_total += total
 
     a, b = focus_op, focus_total - focus_op
     c, d = field_op, field_total - field_op
@@ -257,6 +297,8 @@ def evaluate_pooled_buy_rate(
     return {
         "question": "operator_pooled_buy_rate",
         "maps": list(maps),
+        "maps_pooled": list(pooled_maps),
+        "maps_excluded_no_rounds": excluded_maps,
         "focus_team_name": focus_team_name,
         "other_tracked_teams": other_teams,
         "focus_operator_rounds": focus_op,
@@ -275,6 +317,10 @@ def evaluate_pooled_buy_rate(
         "not a league-wide field, and tests the single comparison that an informal three-map "
         "visual pattern already motivated -- read as suggestive pending a holdout map, not as "
         "independent confirmation",
+        "portfolio_note": "the pooled counts cover `maps_pooled` only -- maps where both the "
+        "focus team and the field have rounds; `maps_excluded_no_rounds` lists requested maps "
+        "dropped because one side never played them, which would otherwise compare two "
+        "different map portfolios",
         "heterogeneity_note": "a pooled rate is not a per-map trait: `per_map` carries each "
         "map's own focus-vs-field counts, and `direction_holds_on_every_map` is false whenever "
         "at least one map runs the opposite way, in which case the pooled verdict describes an "

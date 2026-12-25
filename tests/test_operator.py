@@ -210,3 +210,54 @@ def test_pooled_verdict_confirms_a_direction_that_does_hold_everywhere():
     assert verdict["maps_focus_lower"] == 0
     assert verdict["maps_focus_higher"] == len(supported_maps())
     assert verdict["direction_holds_on_every_map"] is True
+
+
+def _seed_db_missing_one_map_for_focus():
+    """The focus team never played one map; the field did.
+
+    That map's field rounds would otherwise be pooled against a focus
+    denominator of zero -- comparing two different map portfolios.
+    """
+    con = duckdb.connect(":memory:")
+    con.execute(_SCHEMA)
+    games = []
+    rounds = []
+    unplayed = supported_maps()[0]
+    for map_name in supported_maps():
+        for team in ("Cloud9 GC", "Cloud9", "Leviatan"):
+            if team == "Cloud9 GC" and map_name == unplayed:
+                continue
+            game_id = f"g_{team}_{map_name}"
+            games.append(_game(game_id, map_name))
+            operator_rounds = 20 if team == "Cloud9 GC" else 2
+            rounds += [_round(n, 16000, -5000.0, team, game_id) for n in range(1, operator_rounds + 1)]
+            rounds += [_round(n, 16000, None, team, game_id) for n in range(operator_rounds + 1, 41)]
+    write_games(con, games)
+    write_rounds(con, rounds)
+    return con, unplayed
+
+
+def test_pooled_rate_excludes_a_map_the_focus_team_never_played():
+    con, unplayed = _seed_db_missing_one_map_for_focus()
+
+    verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
+
+    assert verdict["maps_excluded_no_rounds"] == [unplayed]
+    assert unplayed not in verdict["maps_pooled"]
+    # The excluded map is still reported, with its field-only counts visible.
+    assert verdict["per_map"][unplayed]["focus_total_rounds"] == 0
+    assert verdict["per_map"][unplayed]["direction"] == "no_rounds"
+    # Neither side's pooled totals may count the excluded map's rounds.
+    pooled_count = len(supported_maps()) - 1
+    assert verdict["focus_total_rounds"] == 40 * pooled_count
+    assert verdict["field_total_rounds"] == 80 * pooled_count
+    assert seal(verdict) == seal(verdict)
+
+
+def test_pooled_rate_excludes_nothing_when_both_sides_played_everything():
+    con = _seed_pooled_db()
+
+    verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
+
+    assert verdict["maps_excluded_no_rounds"] == []
+    assert verdict["maps_pooled"] == supported_maps()

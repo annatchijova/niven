@@ -19,6 +19,14 @@ transfer between maps -- both are found by checking, per map:
   the next-largest (274.9). That split is present in all 8 patches and
   all 8 team pairings in this dataset, so it is not an artifact of one
   patch's geometry or one matchup's habits.
+- Bind, Pearl, and Icebox each have two as well, and each was checked the
+  same way: a single dominant gap (5854.2, 7313.7, 6894.1 units), 10.5x
+  to 13.8x the next-largest on that map, with plants on both sides of it
+  in every patch and every team pairing. Those ratios are smaller than
+  Split's 18x or Ascent's 27x but still an order of magnitude above
+  within-cluster spacing. Bind and Pearl separate on `y` (their `x` spans
+  only ~2100 and ~2800 units); Icebox separates on `x` (its `y` spans
+  ~3150).
 
 The zone schema below supports any number of clusters per map for exactly
 this reason, rather than assuming every map has three sites the way the
@@ -55,6 +63,21 @@ method, results, and limits.
         gap:                   -2342.02 .. 5160.30   (width 7502.32)
         cluster "east":  x in [ 5160.30,  6858.00]
 
+    Bind (axis y, from 136 real plants):
+        cluster "south": y in [-5428.39, -4152.32]
+        gap:                   -4152.32 .. 1701.91   (width 5854.23)
+        cluster "north": y in [ 1701.91,  3259.89]
+
+    Pearl (axis y, from 162 real plants):
+        cluster "south": y in [-4397.88, -3228.14]
+        gap:                   -3228.14 .. 4085.58   (width 7313.72)
+        cluster "north": y in [ 4085.58,  5618.16]
+
+    Icebox (axis x, from 109 real plants):
+        cluster "west":  x in [-8245.56, -6490.26]
+        gap:                   -6490.26 ..  403.87   (width 6894.13)
+        cluster "east":  x in [  403.87,  1925.33]
+
 Adding a map means deriving its own boundaries the same way (plot plant
 positions, find the axis with the wide range, find its largest gaps, and
 check how many of those gaps are actually large relative to the rest --
@@ -78,12 +101,19 @@ _SPLIT_WEST_EAST = (-842.0271 + 7020.71191) / 2  # 3089.342405
 
 _ASCENT_WEST_EAST = (-2342.02026 + 5160.29639) / 2  # 1409.138065
 
+_BIND_SOUTH_NORTH = (-4152.31836 + 1701.91467) / 2  # -1225.201845
+_PEARL_SOUTH_NORTH = (-3228.13965 + 4085.57886) / 2  # 428.719605
+_ICEBOX_WEST_EAST = (-6490.26416 + 403.870514) / 2  # -3043.196823
+
 _MAP_ZONES: dict[str, tuple[str, list[float], list[str]]] = {
     # axis, [ascending boundaries], [zone names, len(boundaries) + 1]
     "lotus": ("y", [_LOTUS_SOUTH_MID, _LOTUS_MID_NORTH], ["south", "mid", "north"]),
     "haven": ("x", [_HAVEN_WEST_MID, _HAVEN_MID_EAST], ["west", "mid", "east"]),
     "split": ("x", [_SPLIT_WEST_EAST], ["west", "east"]),
     "ascent": ("x", [_ASCENT_WEST_EAST], ["west", "east"]),
+    "bind": ("y", [_BIND_SOUTH_NORTH], ["south", "north"]),
+    "pearl": ("y", [_PEARL_SOUTH_NORTH], ["south", "north"]),
+    "icebox": ("x", [_ICEBOX_WEST_EAST], ["west", "east"]),
 }
 
 

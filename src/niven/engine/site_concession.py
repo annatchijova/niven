@@ -50,9 +50,11 @@ What this test can and can't distinguish, honestly:
 "Early" is defined as faster than the median plant time across every
 round with a plant *on that map*, in this dataset (53.606 s over 595
 Lotus plants; 53.189 s over 477 Haven plants; 57.578 s over 171 Split
-plants; 61.470 s over 141 Ascent plants, all computed in this project's
-own session) -- a data-derived split per map, not a guessed number, and
-not shared across maps even where two medians land close.
+plants; 61.470 s over 141 Ascent plants; 60.305 s over 136 Bind plants;
+56.802 s over 162 Pearl plants; 52.375 s over 109 Icebox plants, all
+computed in this project's own session) -- a data-derived split per map,
+not a guessed number, and not shared across maps even where two medians
+land close.
 """
 
 from __future__ import annotations
@@ -72,16 +74,29 @@ from niven.engine.zones import zone_for
 # maps' medians happen to land close (Lotus and Haven both round up to 54s,
 # independently, from different samples: 53.606s over 595 Lotus plants,
 # 53.189s over 477 Haven plants; Split rounds up to 58s, from 57.578s over
-# 171 plants; Ascent to 62s, from 61.470s over 141 plants -- the slowest of
-# the four, which is why copying another map's number would have mislabeled
-# roughly a third of its plants). Pooled across patches per map. The
-# 10.x/13.x comparison in
+# 171 plants; Ascent to 62s, from 61.470s over 141 plants; Bind to 61s from
+# 60.305s over 136; Pearl to 57s from 56.802s over 162; Icebox to 53s from
+# 52.375s over 109). The spread across these seven maps is 9 seconds, wide
+# enough that copying one map's number onto another would have mislabeled a
+# large share of its plants -- Ascent, the slowest, against Icebox, the
+# fastest, disagree on roughly a third of theirs. Pooled across patches per
+# map. The 10.x/13.x comparison in
 # `docs/investigacion/dominio-hackathon-y-perfilamiento.md` §9.2 finds no
 # statistically detectable plant-time shift for Lotus or Haven; Split and
 # Ascent are WARN for having fewer than 3 series in one comparison group
-# (Split 2 early, Ascent 2 late) with a differing team mix.
+# (Split 2 early, Ascent 2 late) with a differing team mix. Bind, Pearl, and
+# Icebox have no 13.x games at all, so that comparison cannot run on them --
+# an untested assumption, not a passed check.
 # Non-significance does not establish a stable game clock or tactical meta.
-MAP_EARLY_THRESHOLD_SECONDS = {"lotus": 54, "haven": 54, "split": 58, "ascent": 62}
+MAP_EARLY_THRESHOLD_SECONDS = {
+    "lotus": 54,
+    "haven": 54,
+    "split": 58,
+    "ascent": 62,
+    "bind": 61,
+    "pearl": 57,
+    "icebox": 53,
+}
 MIN_ZONE_SAMPLE = 5  # below this, a zone's rate isn't worth testing at all
 SIGNIFICANT_P = Fraction(1, 20)  # alpha = 0.05, as an exact fraction
 

@@ -42,13 +42,36 @@ def test_ascent_has_two_clusters_on_x_like_split_not_three():
 def test_unknown_map_raises_rather_than_guessing():
     import pytest
 
-    # Bind has rounds in this dataset but no derived boundaries yet.
+    # Breeze has rounds in this dataset but only 24 plants -- too few to
+    # derive a boundary from, so it stays unsupported rather than guessed.
     with pytest.raises(KeyError):
-        zone_for("bind", x=0.0, y=0.0)
+        zone_for("breeze", x=0.0, y=0.0)
 
     with pytest.raises(KeyError):
-        map_axis("bind")
+        map_axis("breeze")
 
 
 def test_supported_maps_lists_every_map_with_derived_boundaries():
-    assert supported_maps() == ["ascent", "haven", "lotus", "split"]
+    assert supported_maps() == [
+        "ascent",
+        "bind",
+        "haven",
+        "icebox",
+        "lotus",
+        "pearl",
+        "split",
+    ]
+
+
+def test_every_supported_map_also_has_an_early_plant_threshold():
+    """The two per-map tables have to stay in step.
+
+    A map with derived zone boundaries but no derived early-plant
+    threshold would classify positions fine and then raise `KeyError`
+    the moment `site_concession` ran on it -- a half-added map that
+    looks added. Both numbers come from the same map's own plants, so
+    neither one is ever the right thing to add alone.
+    """
+    from niven.engine.site_concession import MAP_EARLY_THRESHOLD_SECONDS
+
+    assert sorted(MAP_EARLY_THRESHOLD_SECONDS) == supported_maps()
