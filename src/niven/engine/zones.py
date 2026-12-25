@@ -13,7 +13,7 @@ transfer between maps -- both are found by checking, per map:
 - Haven's three separate along `x` instead (y is narrow, ~1650 units; x
   spans ~10400, with two gaps over 3000 units wide).
 - Split has only *two* clusters, not three: one dominant gap on `x`
-  (7862.7 units) nearly 18x the next-largest gap (428.2, well within
+  (7862.7 units) over 18x the next-largest gap (428.2, well within
   normal within-cluster noise).
 - Ascent likewise has two, also on `x`: one gap of 7502.3 units, 27.3x
   the next-largest (274.9). That split is present in all 8 patches and
@@ -63,7 +63,7 @@ method, results, and limits.
         gap:                     2580.42 .. 5917.37   (width 3336.95)
         cluster "east":  x in [ 5917.37,  7356.29]
 
-    Split (axis x, from 171 real plants):
+    Split (axis x, from 165 real plants):
         cluster "west":  x in [-2498.36,  -842.03]
         gap:                    -842.03 .. 7020.71   (width 7862.74)
         cluster "east":  x in [ 7020.71,  8257.996]
@@ -88,7 +88,7 @@ method, results, and limits.
         gap:                   -6490.26 ..  403.87   (width 6894.13)
         cluster "east":  x in [  403.87,  1925.33]
 
-    Fracture (axis y, from 111 real plants):
+    Fracture (axis y, from 110 real plants):
         cluster "south": y in [-6601.99, -5007.48]
         gap:                   -5007.48 .. 3529.40   (width 8536.89)
         cluster "north": y in [ 3529.40,  4652.03]

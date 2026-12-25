@@ -166,9 +166,22 @@ def extract_games_and_rounds(
     games: dict[str, _GameAccumulator] = {}
     finished_rounds: list[RoundRecord] = []
     anomalies: list[str] = []
+    rolled_back: set[str] = set()
 
     for event in iter_events(path):
         event_type = event["type"]
+        if event_type == "series-!started-game":
+            # A map started, abandoned after a technical issue, and replayed
+            # under a new game id. The abandoned attempt's events stay in the
+            # stream and GRID rolls them back with this event; `meta/games.csv`
+            # and the final series state list only the game actually played.
+            # Accumulating its rounds anyway puts abandoned play into the
+            # dataset as if it had happened -- which it did, for ten rounds
+            # across two series, until a box-score check found them.
+            target = event.get("target") or {}
+            if target.get("id"):
+                rolled_back.add(target["id"])
+            continue
         if event_type not in (
             "round-ended-freezetime",
             "player-completed-plantBomb",
@@ -276,6 +289,19 @@ def extract_games_and_rounds(
                 )
             )
             acc.pending_plant = None
+
+    # Dropped at the end rather than skipped inline: the rollback event can
+    # arrive after the abandoned attempt's own rounds, so there is no point in
+    # the stream at which skipping forward is enough.
+    for game_id in sorted(rolled_back & set(games)):
+        dropped = sum(1 for r in finished_rounds if r.game_id == game_id)
+        anomalies.append(
+            f"game {game_id}: rolled back by series-!started-game (abandoned map "
+            f"attempt, replayed under a new id) -- dropped with its {dropped} round(s), "
+            "as meta/games.csv does not list it either"
+        )
+        del games[game_id]
+    finished_rounds = [r for r in finished_rounds if r.game_id not in rolled_back]
 
     game_infos = [acc.info for acc in games.values() if acc.info is not None]
     return game_infos, finished_rounds, anomalies

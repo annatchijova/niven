@@ -49,10 +49,10 @@ What this test can and can't distinguish, honestly:
 
 "Early" is defined as faster than the median plant time across every
 round with a plant *on that map*, in this dataset (53.606 s over 595
-Lotus plants; 53.189 s over 477 Haven plants; 57.578 s over 171 Split
+Lotus plants; 53.189 s over 477 Haven plants; 57.574 s over 165 Split
 plants; 61.470 s over 141 Ascent plants; 60.305 s over 136 Bind plants;
 56.802 s over 162 Pearl plants; 52.375 s over 109 Icebox plants; and
-52.308 s, 55.042 s, 61.152 s, 45.996 s and 48.225 s over Fracture's 111,
+52.351 s, 55.042 s, 61.152 s, 45.996 s and 48.225 s over Fracture's 110,
 Sunset's 88, Corrode's 59, Abyss's 52 and Summit's 48, all computed in
 this project's own session) -- a data-derived split per map, not a guessed
 number, and not shared across maps even where two medians land close.
@@ -74,10 +74,10 @@ from niven.engine.zones import zone_for
 # that specific map's data -- derived per map, never shared, even where two
 # maps' medians happen to land close (Lotus and Haven both round up to 54s,
 # independently, from different samples: 53.606s over 595 Lotus plants,
-# 53.189s over 477 Haven plants; Split rounds up to 58s, from 57.578s over
-# 171 plants; Ascent to 62s, from 61.470s over 141 plants; Bind to 61s from
+# 53.189s over 477 Haven plants; Split rounds up to 58s, from 57.574s over
+# 165 plants; Ascent to 62s, from 61.470s over 141 plants; Bind to 61s from
 # 60.305s over 136; Pearl to 57s from 56.802s over 162; Icebox to 53s from
-# 52.375s over 109; Fracture 53s from 52.308s over 111; Sunset 56s from
+# 52.375s over 109; Fracture 53s from 52.351s over 110; Sunset 56s from
 # 55.042s over 88; Corrode 62s from 61.152s over 59; Abyss 46s from 45.996s
 # over 52; Summit 49s from 48.225s over 48). The spread across these twelve
 # maps is 16 seconds -- Abyss at 46s against Ascent and Corrode at 62s --
