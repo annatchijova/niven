@@ -250,7 +250,7 @@ def test_pooled_rate_excludes_a_map_the_focus_team_never_played():
 
     verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
 
-    assert verdict["maps_excluded_no_rounds"] == [unplayed]
+    assert verdict["maps_excluded_with_reason"] == {unplayed: "focus team has no rounds"}
     assert unplayed not in verdict["maps_pooled"]
     # The excluded map is still reported, with its field-only counts visible.
     assert verdict["per_map"][unplayed]["focus_total_rounds"] == 0
@@ -267,7 +267,7 @@ def test_pooled_rate_excludes_nothing_when_both_sides_played_everything():
 
     verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
 
-    assert verdict["maps_excluded_no_rounds"] == []
+    assert verdict["maps_excluded_with_reason"] == {}
     assert verdict["maps_pooled"] == supported_maps()
 
 
@@ -296,3 +296,140 @@ def test_a_buy_just_under_the_full_buy_line_is_flagged_with_its_margin():
     assert by_round[1]["credits_below_full_buy"] == 600
     assert by_round[2]["buy_type"] == "eco"
     assert by_round[2]["credits_below_full_buy"] == 12200
+
+
+def _seed_db_missing_one_field_team_on_one_map():
+    """Every team played every map except one, where the field is a single team.
+
+    A verdict phrased "vs the other tracked teams", plural, must not be
+    computed over a map where the field is in fact one of them.
+    """
+    con = duckdb.connect(":memory:")
+    con.execute(_SCHEMA)
+    games = []
+    rounds = []
+    thin_map = supported_maps()[0]
+    for map_name in supported_maps():
+        for team in ("Cloud9 GC", "Cloud9", "Leviatan"):
+            if team == "Leviatan" and map_name == thin_map:
+                continue  # focus and one field team present; the other is not
+            game_id = f"g_{team}_{map_name}"
+            games.append(_game(game_id, map_name))
+            operator_rounds = 20 if team == "Cloud9 GC" else 2
+            rounds += [_round(n, 16000, -5000.0, team, game_id) for n in range(1, operator_rounds + 1)]
+            rounds += [_round(n, 16000, None, team, game_id) for n in range(operator_rounds + 1, 41)]
+    write_games(con, games)
+    write_rounds(con, rounds)
+    return con, thin_map
+
+
+def test_pooled_rate_excludes_a_map_where_the_field_is_one_team():
+    con, thin_map = _seed_db_missing_one_field_team_on_one_map()
+
+    verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
+
+    assert thin_map not in verdict["maps_pooled"]
+    assert verdict["maps_excluded_with_reason"][thin_map] == "field is not all of Cloud9, Leviatan"
+    # The focus team does have rounds there, so this is the field-composition
+    # exclusion, not the portfolio one -- the breakdown still shows both.
+    assert verdict["per_map"][thin_map]["focus_total_rounds"] == 40
+    assert verdict["per_map"][thin_map]["field_teams_present"] == ["Cloud9"]
+    pooled_count = len(supported_maps()) - 1
+    assert verdict["focus_total_rounds"] == 40 * pooled_count
+    assert seal(verdict) == seal(verdict)
+
+
+def test_a_tied_map_breaks_the_direction_flag():
+    """A tie is the pooled direction being absent, not holding."""
+    con = duckdb.connect(":memory:")
+    con.execute(_SCHEMA)
+    games = []
+    rounds = []
+    tied_map = supported_maps()[0]
+    for map_name in supported_maps():
+        for team in ("Cloud9 GC", "Cloud9", "Leviatan"):
+            game_id = f"g_{team}_{map_name}"
+            games.append(_game(game_id, map_name))
+            if map_name == tied_map:
+                operator_rounds = 4  # identical rate for every team on this map
+            else:
+                operator_rounds = 20 if team == "Cloud9 GC" else 2
+            rounds += [_round(n, 16000, -5000.0, team, game_id) for n in range(1, operator_rounds + 1)]
+            rounds += [_round(n, 16000, None, team, game_id) for n in range(operator_rounds + 1, 41)]
+    write_games(con, games)
+    write_rounds(con, rounds)
+
+    verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
+
+    assert verdict["per_map"][tied_map]["direction"] == "tied"
+    assert verdict["maps_tied"] == 1
+    assert verdict["maps_focus_lower"] == 0  # nothing runs the other way
+    assert verdict["direction_holds_on_every_map"] is False  # but it does not hold either
+
+
+def test_direction_counts_cover_the_pooled_maps_only():
+    """A map the verdict disclaims must not decide whether its direction holds.
+
+    The excluded map here runs the *opposite* way. Counting it would make
+    `direction_holds_on_every_map` false for a pooled claim that map
+    contributes nothing to.
+    """
+    con = duckdb.connect(":memory:")
+    con.execute(_SCHEMA)
+    games = []
+    rounds = []
+    excluded_map = supported_maps()[0]
+    for map_name in supported_maps():
+        for team in ("Cloud9 GC", "Cloud9", "Leviatan"):
+            if team == "Leviatan" and map_name == excluded_map:
+                continue  # field is one team here -> map gets excluded
+            game_id = f"g_{team}_{map_name}"
+            games.append(_game(game_id, map_name))
+            if map_name == excluded_map:
+                # focus LOWER than the field, the opposite of every other map
+                operator_rounds = 2 if team == "Cloud9 GC" else 20
+            else:
+                operator_rounds = 20 if team == "Cloud9 GC" else 2
+            rounds += [_round(n, 16000, -5000.0, team, game_id) for n in range(1, operator_rounds + 1)]
+            rounds += [_round(n, 16000, None, team, game_id) for n in range(operator_rounds + 1, 41)]
+    write_games(con, games)
+    write_rounds(con, rounds)
+
+    verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
+
+    # The excluded map really does run the other way, and still says so.
+    assert verdict["per_map"][excluded_map]["direction"] == "focus_lower"
+    assert excluded_map not in verdict["maps_pooled"]
+    # But it is not counted against the pooled claim it does not feed.
+    assert verdict["maps_focus_lower"] == 0
+    assert verdict["maps_focus_higher"] == len(supported_maps()) - 1
+    assert verdict["direction_holds_on_every_map"] is True
+
+
+def test_a_team_lower_on_every_pooled_map_is_consistent_not_inconsistent():
+    """The flag is about agreement with the pooled direction, not about being higher.
+
+    This is the shape Leviatan's real data has: lower than the field on
+    every pooled map, with the pooled test abstaining for want of volume.
+    Reporting that as an inconsistent direction would be exactly backwards.
+    """
+    con = duckdb.connect(":memory:")
+    con.execute(_SCHEMA)
+    games = []
+    rounds = []
+    for map_name in supported_maps():
+        for team in ("Cloud9 GC", "Cloud9", "Leviatan"):
+            game_id = f"g_{team}_{map_name}"
+            games.append(_game(game_id, map_name))
+            operator_rounds = 2 if team == "Cloud9 GC" else 20
+            rounds += [_round(n, 16000, -5000.0, team, game_id) for n in range(1, operator_rounds + 1)]
+            rounds += [_round(n, 16000, None, team, game_id) for n in range(operator_rounds + 1, 41)]
+    write_games(con, games)
+    write_rounds(con, rounds)
+
+    verdict = evaluate_pooled_buy_rate(con, "Cloud9 GC")
+
+    assert verdict["pooled_direction"] == "focus_lower"
+    assert verdict["maps_focus_lower"] == len(supported_maps())
+    assert verdict["maps_focus_higher"] == 0
+    assert verdict["direction_holds_on_every_map"] is True

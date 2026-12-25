@@ -206,23 +206,32 @@ def _per_map_breakdown(
     focus_team_name: str,
     other_teams: list[str],
     maps: tuple[str, ...],
-) -> tuple[dict, int, int]:
+) -> dict:
     """Per-map focus-vs-field rates, plus how many maps run each direction.
 
     A pooled rate can be significant while being driven by a single map --
     or while running the *opposite* way on another map. The pooled number
     alone cannot show that, so the breakdown travels inside the sealed
     verdict rather than being left for a reader to recompute.
+
+    Each map also records which of the field's teams actually played it. A
+    verdict that says "vs the other tracked teams", plural, must not be
+    computed on maps where the field is in fact one team -- that is the same
+    portfolio-mismatch defect as comparing a focus team against maps it never
+    played, one level further down, and it is why `field_teams_present` is
+    part of the payload rather than an internal detail.
     """
     breakdown: dict[str, dict] = {}
-    higher = lower = 0
     for map_name in maps:
         focus_op, focus_total = _pooled_counts(con, focus_team_name, (map_name,))
         field_op = field_total = 0
+        field_teams_present = []
         for team in other_teams:
             op, total = _pooled_counts(con, team, (map_name,))
             field_op += op
             field_total += total
+            if total:
+                field_teams_present.append(team)
 
         if not focus_total or not field_total:
             direction = "no_rounds"
@@ -231,21 +240,25 @@ def _per_map_breakdown(
             field_rate = Fraction(field_op, field_total)
             if focus_rate > field_rate:
                 direction = "focus_higher"
-                higher += 1
             elif focus_rate < field_rate:
                 direction = "focus_lower"
-                lower += 1
             else:
-                direction = "equal"
+                # A tie is not the pooled direction holding -- it is the
+                # pooled direction being absent on this map. Counting it as
+                # neither higher nor lower would let
+                # `direction_holds_on_every_map` read true over a map that
+                # does not show the direction at all.
+                direction = "tied"
 
         breakdown[map_name] = {
             "focus_operator_rounds": focus_op,
             "focus_total_rounds": focus_total,
             "field_operator_rounds": field_op,
             "field_total_rounds": field_total,
+            "field_teams_present": field_teams_present,
             "direction": direction,
         }
-    return breakdown, higher, lower
+    return breakdown
 
 
 def evaluate_pooled_buy_rate(
@@ -267,9 +280,7 @@ def evaluate_pooled_buy_rate(
     maps = maps or tuple(supported_maps())
 
     other_teams = [t for t in _TRACKED_TEAMS if t != focus_team_name]
-    per_map, maps_focus_higher, maps_focus_lower = _per_map_breakdown(
-        con, focus_team_name, other_teams, maps
-    )
+    per_map = _per_map_breakdown(con, focus_team_name, other_teams, maps)
 
     # Pool only the maps where both sides actually have rounds. A map the
     # focus team never played contributes field rounds against a focus
@@ -284,9 +295,27 @@ def evaluate_pooled_buy_rate(
     pooled_maps = tuple(
         map_name
         for map_name, counts in per_map.items()
-        if counts["focus_total_rounds"] and counts["field_total_rounds"]
+        if counts["focus_total_rounds"]
+        and len(counts["field_teams_present"]) == len(other_teams)
     )
-    excluded_maps = [map_name for map_name in per_map if map_name not in pooled_maps]
+    excluded_maps = {
+        map_name: (
+            "focus team has no rounds"
+            if not counts["focus_total_rounds"]
+            else "field is not all of " + ", ".join(other_teams)
+        )
+        for map_name, counts in per_map.items()
+        if map_name not in pooled_maps
+    }
+
+    # Count directions over the pooled maps only. The flag qualifies the
+    # pooled verdict, so a map this verdict explicitly disclaims must not
+    # contribute to whether that verdict's direction holds -- `per_map` still
+    # carries every requested map, so nothing is hidden by the narrower count.
+    directions = [per_map[map_name]["direction"] for map_name in pooled_maps]
+    maps_focus_higher = directions.count("focus_higher")
+    maps_focus_lower = directions.count("focus_lower")
+    maps_tied = directions.count("tied")
 
     focus_op, focus_total = _pooled_counts(con, focus_team_name, pooled_maps)
     field_op = field_total = 0
@@ -301,6 +330,20 @@ def evaluate_pooled_buy_rate(
     rate_focus = Fraction(a, focus_total) if focus_total else Fraction(0)
     rate_field = Fraction(c, field_total) if field_total else Fraction(0)
 
+    # Whether the per-map directions agree with the pooled one, in whichever
+    # direction the pooled rate actually runs. Hardcoding this to
+    # "focus_higher" would report a team that runs lower on every single
+    # pooled map as inconsistent, which is the opposite of the truth.
+    if rate_focus > rate_field:
+        pooled_direction = "focus_higher"
+    elif rate_focus < rate_field:
+        pooled_direction = "focus_lower"
+    else:
+        pooled_direction = "tied"
+    direction_holds = bool(directions) and all(
+        direction == pooled_direction for direction in directions
+    )
+
     significant = p_value <= Fraction(1, 20)
     if significant and rate_focus > rate_field:
         verdict = "elevated_vs_other_tracked_teams"
@@ -313,7 +356,7 @@ def evaluate_pooled_buy_rate(
         "question": "operator_pooled_buy_rate",
         "maps": list(maps),
         "maps_pooled": list(pooled_maps),
-        "maps_excluded_no_rounds": excluded_maps,
+        "maps_excluded_with_reason": excluded_maps,
         "focus_team_name": focus_team_name,
         "other_tracked_teams": other_teams,
         "focus_operator_rounds": focus_op,
@@ -327,15 +370,23 @@ def evaluate_pooled_buy_rate(
         "per_map": per_map,
         "maps_focus_higher": maps_focus_higher,
         "maps_focus_lower": maps_focus_lower,
-        "direction_holds_on_every_map": maps_focus_lower == 0 and maps_focus_higher > 0,
+        "maps_tied": maps_tied,
+        "pooled_direction": pooled_direction,
+        "direction_holds_on_every_map": direction_holds,
         "methodology_note": "this compares one team against the other two tracked teams only, "
         "not a league-wide field, and tests the single comparison that an informal three-map "
         "visual pattern already motivated -- read as suggestive pending a holdout map, not as "
         "independent confirmation",
-        "portfolio_note": "the pooled counts cover `maps_pooled` only -- maps where both the "
-        "focus team and the field have rounds; `maps_excluded_no_rounds` lists requested maps "
-        "dropped because one side never played them, which would otherwise compare two "
-        "different map portfolios",
+        "portfolio_note": "the pooled counts cover `maps_pooled` only -- maps the focus team "
+        "played and every one of the field's teams played too; `maps_excluded_with_reason` "
+        "names each dropped map and which side was missing. Both exclusions guard the same "
+        "thing: a map only one side played would compare two different portfolios, and a map "
+        "only one field team played would make a verdict phrased against the other tracked "
+        "teams, plural, actually rest on one of them",
+        "direction_note": "`direction_holds_on_every_map` asks whether every pooled map runs "
+        "the same way as the pooled rate, in whichever direction that is -- a team running "
+        "lower than the field on every map it is pooled over is perfectly consistent, even "
+        "when the pooled test abstains for want of volume",
         "heterogeneity_note": "a pooled rate is not a per-map trait: `per_map` carries each "
         "map's own focus-vs-field counts, and `direction_holds_on_every_map` is false whenever "
         "at least one map runs the opposite way, in which case the pooled verdict describes an "
