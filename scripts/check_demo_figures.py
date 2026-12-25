@@ -17,6 +17,12 @@ from pathlib import Path
 import duckdb
 
 from niven.data.paths import niven_db_path
+from niven.engine.family import holm_bonferroni
+from niven.engine.sweep import (
+    site_concession_family,
+    utility_family,
+    zone_repetition_family,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PAGE = ROOT / "demo" / "index.html"
@@ -71,6 +77,32 @@ def approx_p_text(value: Ratio) -> str:
         Decimal("0.0001"), rounding=ROUND_HALF_UP
     )
     return f"p≈{approximation:.4f}"
+
+
+def family_status(
+    tests: dict[str, Fraction], label: str
+) -> tuple[Fraction, bool, int]:
+    """(Holm threshold, survives, family size) for one comparison in its sweep.
+
+    The page is allowed to display a per-invocation threshold -- that is the
+    right number for a question asked once -- but when it displays a *result
+    selected out of a sweep*, the family threshold is the one that governs,
+    and the page has to say so. Reading both from `niven.engine.sweep` means
+    the published figure and the diagnostic cannot drift: if a thirteenth map
+    changes the family size, this check fails until the page is updated.
+
+    Takes the already-built family rather than building it: a sweep is 72
+    engine invocations, and recomputing one per lookup made this check the
+    slowest thing in the test suite for no gain.
+    """
+    if label not in tests:
+        raise ValueError(f"{label!r} is not a comparison in this family")
+    corrected = holm_bonferroni(tests)
+    result = corrected["tests"][label]
+    threshold = Fraction(
+        int(result["holm_threshold"][0]), int(result["holm_threshold"][1])
+    )
+    return threshold, result["survives_family_correction"], corrected["family_size"]
 
 
 class DemoCards(HTMLParser):
@@ -196,6 +228,27 @@ def demo_expectations(con: duckdb.DuckDBPyConnection) -> list[Expectation]:
         Decimal(int(corrected_alpha[0])) / Decimal(int(corrected_alpha[1]))
     ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
     expect("site", "alpha", "Cloud9 corrected alpha display", f"{alpha_decimal:.4f}")
+
+    # The page shows this result's family threshold beside its per-invocation
+    # one, because it is the one significant outcome selected out of the whole
+    # site-concession sweep. Both the number and the family size are checked,
+    # so neither can go stale.
+    site_tests, _ = site_concession_family(con)
+    site_threshold, site_survives, site_family_size = family_status(
+        site_tests, "lotus/Cloud9/mid"
+    )
+    site_threshold_decimal = (
+        Decimal(site_threshold.numerator) / Decimal(site_threshold.denominator)
+    ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    expect("site", "family-alpha", "Cloud9 mid family-wide alpha", f"{site_threshold_decimal:.4f}")
+    expect("site", "family-size", "Site-concession family size", f"{site_family_size} comparisons")
+    # Not a text match: the page states this result does NOT survive, so if it
+    # ever does, the page is wrong in the other direction and must be revised.
+    if site_survives:
+        raise ValueError(
+            "lotus/Cloud9/mid now survives the family correction, but the page still "
+            "presents it as ABSTAIN (family-corrected) -- update the page"
+        )
     lotus_series_count = con.execute(
         "SELECT count(DISTINCT series_id) FROM games WHERE lower(map_name) = ?",
         ["lotus"],
@@ -226,6 +279,39 @@ def demo_expectations(con: duckdb.DuckDBPyConnection) -> list[Expectation]:
         f'Mid zone: {mid["focus_casts"]}/{focus_cast_total} '
         f'vs field {mid["field_casts"]}/{field_cast_total}',
     )
+
+    # The page argues this comparison is selected by volume rather than outcome,
+    # and that it would clear even the pooled sweep's family threshold. Both
+    # halves of that argument are figures, so both are checked.
+    dark_cover_casts = con.execute(
+        """
+        SELECT count(*) FROM ability_casts a JOIN games g USING (game_id)
+        WHERE lower(g.map_name) = ? AND a.side = ? AND a.ability = ?
+        """,
+        ["lotus", "defender", "dark-cover"],
+    ).fetchone()[0]
+    expect(
+        "utility-selection", "ability-volume", "dark-cover cast volume",
+        f"{dark_cover_casts} casts",
+    )
+    pooled_tests, _ = utility_family(con)
+    expect(
+        "utility-selection", "pooled-family-size", "Pooled utility family size",
+        f"{len(pooled_tests)} comparisons",
+    )
+    most_cast = con.execute(
+        """
+        SELECT a.ability FROM ability_casts a JOIN games g USING (game_id)
+        WHERE lower(g.map_name) = ? AND a.side = ?
+        GROUP BY a.ability ORDER BY count(*) DESC, a.ability LIMIT 1
+        """,
+        ["lotus", "defender"],
+    ).fetchone()[0]
+    if most_cast != "dark-cover":
+        raise ValueError(
+            f"the page says dark-cover is the most-cast ability here, but it is now "
+            f"{most_cast!r} -- the selection-by-volume argument no longer holds"
+        )
 
     horizon = detection_horizon(con, "Cloud9", "lotus")
     expect(
@@ -273,6 +359,11 @@ def demo_expectations(con: duckdb.DuckDBPyConnection) -> list[Expectation]:
     expect("repetition", "exact-p", "Retracted Leviatan exact p-value", fraction_text(retracted_game["p_value"]))
     expect("repetition", "alpha", "Zone-repetition corrected alpha", fraction_text(repetition["bonferroni_alpha"]))
     expect("repetition", "test-count", "Zone-repetition real-test count", f'{repetition["n_real_tests"]} games tested')
+    repetition_tests, _ = zone_repetition_family(con)
+    expect(
+        "repetition", "repetition-family-size", "Zone-repetition family size",
+        f"{len(repetition_tests)} comparisons",
+    )
 
     for team_name, page_label, card in (
         ("Cloud9", "Cloud9", "operator-cloud9"),

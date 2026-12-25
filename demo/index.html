@@ -160,13 +160,13 @@ a{color:var(--accent);}
   <header class="hero">
     <div class="stamp-row">
       <span class="stamp">sealed verdict</span>
-      <span class="label">VALORANT · Cloud9 / Cloud9 GC / Leviatán · Lotus + Haven</span>
+      <span class="label">VALORANT · Cloud9 / Cloud9 GC / Leviatán · 12 maps · findings shown from Lotus</span>
     </div>
     <h1 class="title">Niven<br>Dossier</h1>
     <p class="subtitle">A coach sees a rival give up the same site, round after round. Weakness, resource-saving,
       conditioning, or noise with five rounds of sample — the usual scouting tool can't tell you which, or admit
-      when it can't. This is five real findings from NIVEN's own sealed evidence, including the one it had to
-      retract.</p>
+      when it can't. This is five real results from NIVEN's own sealed evidence — including one it had to retract
+      outright, and one it has since had to qualify after counting how many tests it was running.</p>
     <div data-demo-card="seal" class="hash-strip">
       <span class="label">sha256 — cloud9 · lotus · site concession, sealed before any narration</span>
       <span class="mono" data-demo-field="digest">5cba8f5ee44629d8d76b70043f1a8a7139a8a3fba84247441d77ce2275271d21</span>
@@ -225,18 +225,27 @@ a{color:var(--accent);}
     </div>
     <p data-demo-card="utility-mid" class="section-dek" style="margin-top:18px;"><span data-demo-field="comparison">Mid zone: 148/505 vs field 419/1447</span> — not distinguishable from the field.
       <strong>ABSTAIN</strong>, honestly, rather than rounded into a story.</p>
+    <p data-demo-card="utility-selection" class="section-dek" style="margin-top:14px;">Unlike the result in section 02, this one is not selected out of
+      a sweep. The ability was fixed before the test by a rule that has nothing to do with the outcome —
+      <span class="mono">dark-cover</span> is simply the most-cast ability in the dataset, at
+      <span data-demo-field="ability-volume">1952 casts</span> on this map and side, more than twice the next one.
+      So the single-question threshold is the one that applies. It also survives the harshest alternative reading:
+      at <span class="mono">p≈6.0e-06</span> and <span class="mono">p≈2.6e-07</span>, both zones clear even a plain
+      Bonferroni split across all <span data-demo-field="pooled-family-size">80 comparisons</span> of the
+      pooled-ability sweep (<span class="mono">6.3e-04</span>), which these tests are not even members of.</p>
   </section>
 
   <section id="counterintelligence">
     <div class="section-head"><span class="section-num">02</span><h2 class="section-title">Counterintelligence</h2></div>
     <p class="section-dek">The same engine, pointed at us: Cloud9's own Lotus defense, against itself — and the
       question a rival studying our public matches would actually ask. "Mid" turned up the opposite of a weakness:
-      held <em>longer</em> than the map average, not conceded faster.</p>
+      held <em>longer</em> than the map average, not conceded faster — and then turned into a lesson about counting
+      your own tests.</p>
 
     <div data-demo-card="site" class="card">
       <div class="card-top">
-        <div><div class="label">lotus · zone "mid" · defense</div><div class="finding-text">Held significantly longer than the rest of the map.</div></div>
-        <span class="verdict-pill pill-finding">defended_longer</span>
+        <div><div class="label">lotus · zone "mid" · defense</div><div class="finding-text">Held longer than the rest of the map.</div></div>
+        <span class="verdict-pill pill-abstain">ABSTAIN (family-corrected)</span>
       </div>
       <div class="bar-compare">
         <div class="bar-row" data-demo-field="mid-rate"><span class="bar-label">MID (early)</span><div class="bar-track"><div class="bar-fill" style="width:21.7%; background:var(--accent);"></div></div><span class="bar-pct">21.7%</span></div>
@@ -244,8 +253,18 @@ a{color:var(--accent);}
       </div>
       <div class="stat-row">
         <div class="stat"><span class="num" data-demo-field="mid-count">5 / 23</span><span class="cap">early concessions in mid</span></div>
-        <div class="stat"><span class="num" data-demo-field="mid-p">p≈0.0018</span><span class="cap">vs corrected α <span data-demo-field="alpha">0.0167</span></span></div>
+        <div class="stat"><span class="num" data-demo-field="mid-p">p≈0.0018</span><span class="cap">vs per-invocation α <span data-demo-field="alpha">0.0167</span></span></div>
+        <div class="stat"><span class="num" data-demo-field="family-alpha">0.0014</span><span class="cap">vs family-wide α, <span data-demo-field="family-size">36 comparisons</span></span></div>
       </div>
+      <p class="finding-text">Both thresholds are shown because they answer different questions, and only one of
+        them applies here. A coach asking this single question about this single map before a match is correctly
+        judged against <span class="mono">0.0167</span> — alpha split across the map's three zones. But this result
+        was not asked once: it is the one significant outcome out of every site-concession comparison the project
+        swept across twelve maps and three teams. Selecting it <em>because</em> it came back significant makes the
+        family the unit, and the family threshold is <span class="mono">0.0014</span>. At p≈0.0018 it does not
+        clear that. The pattern in the bars is real and the figures are unchanged; what it is not is something
+        this project can claim at α=0.05 given how many comparisons it ran. That is the same arithmetic that
+        retracted the finding in section 03 — applied, this time, to its own headline.</p>
     </div>
 
     <div data-demo-card="horizon" class="card" style="background:var(--surface-2); border-style:dashed;">
@@ -254,6 +273,10 @@ a{color:var(--accent);}
         this pattern would only have become visible to an outside observer after
         <b data-demo-field="site">12 of Cloud9's 13 Lotus maps</b> — not sooner. The equivalent utility-bias question needed only
         <b data-demo-field="utility">1–2 maps</b>: more casts per game means more statistical power per game, so that signature leaks faster.</p>
+      <p class="finding-text">Detection horizon computes no p-value of its own — it reports the point in a team's
+        own match history where another engine's test first fires, so it inherits that engine's status. The
+        site-concession horizon above is therefore qualified exactly as the card above it is: the horizon is
+        correctly computed for a result the project cannot claim. The utility horizon is not affected.</p>
     </div>
   </section>
 
@@ -280,8 +303,11 @@ a{color:var(--accent);}
         <div class="stat"><span class="num" data-demo-field="exact-p">9 / 385</span><span class="cap">exact p-value, nominal α=0.05</span></div>
         <div class="stat"><span class="num" data-demo-field="alpha">1 / 320</span><span class="cap">corrected α, <span data-demo-field="test-count">16 games tested</span></span></div>
       </div>
-      <p class="finding-text">Every hypothesis engine now reports the corrected threshold beside the raw p-value, so
-        the correction itself is checkable — not just asserted.</p>
+      <p class="finding-text">Every hypothesis engine reports the corrected threshold beside the raw p-value, so
+        the correction itself is checkable — not just asserted. And the correction has since been taken one level
+        further, which only strengthens this retraction: across every team and map, this engine ran
+        <span data-demo-field="repetition-family-size">131 comparisons</span>, not sixteen. Nothing survives at
+        that scale either, so the ABSTAIN above holds under both readings.</p>
     </div>
   </section>
 
@@ -332,9 +358,9 @@ a{color:var(--accent);}
     <div class="stack">
       <span>Python · DuckDB</span>
       <span>SHA-256 canonical seal, no float in the decision path</span>
-      <span>Exact Fisher tests, Bonferroni-corrected</span>
+      <span>Exact Fisher tests, Bonferroni per invocation + Holm across the sweep</span>
       <span>JetBrains Junie (co-authored commits)</span>
-      <span>Claude Sonnet 5 + local Ollama narrator</span>
+      <span>Narrators: deterministic, Claude, OpenAI, local Ollama</span>
     </div>
     <p style="margin-top:18px;">GRID match data (© GRID eSports GmbH / Riot Games) is licensed for this hackathon only
       and never redistributed; every figure above is this project's own derived, sealed output.</p>
